@@ -1,0 +1,127 @@
+@import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+:root {
+  --bg-linen: #f5efe6;
+  --bg-card: #fdfbf7;
+  --ink-primary: #1c1917;
+  --ink-muted: #57534e;
+  --navy-arcade: #0b1221;
+  --navy-surface: #131f36;
+  --amber-gold: #d97706;
+  --amber-bright: #f59e0b;
+  --terracotta: #c2410c;
+  --sage: #047857;
+  --border-warm: #e4d8c8;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html {
+  font-size: 16px;
+  background-color: var(--bg-linen);
+  color: var(--ink-primary);
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior-y: none;
+}
+
+body {
+  background-color: var(--bg-linen);
+  color: var(--ink-primary);
+  font-size: 18px;
+  line-height: 1.5;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  min-height: 100dvh;
+  margin: 0;
+}
+
+html[data-large-text="true"] body {
+  font-size: 21px;
+  line-height: 1.55;
+}
+
+html[data-high-contrast="true"] {
+  --bg-linen: #ffffff;
+  --bg-card: #ffffff;
+  --ink-primary: #000000;
+  --ink-muted: #292524;
+  --border-warm: #1c1917;
+}
+
+/* iOS Safari Zoom Guard — all form controls >= 16px */
+input,
+select,
+textarea {
+  font-size: max(16px, 1rem) !important;
+}
+
+/* Accessible touch target utility */
+.tap-target {
+  min-height: 48px;
+  min-width: 48px;
+}
+
+.safe-pt {
+  padding-top: max(12px, env(safe-area-inset-top, 0px));
+}
+
+.safe-pb {
+  padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+}
+
+/* MapLibre pulse markers for recent family activity */
+@keyframes fqhPulse {
+  0% {
+    transform: translate(-50%, -50%) scale(0.75);
+    opacity: 0.9;
+  }
+  70% {
+    transform: translate(-50%, -50%) scale(2.1);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.1);
+    opacity: 0;
+  }
+}
+
+.fqh-pulse-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  background: rgba(245, 158, 11, 0.45);
+  border: 2px solid rgba(251, 191, 36, 0.9);
+  animation: fqhPulse 2.1s infinite ease-out;
+  pointer-events: none;
+}
+
+.fqh-card {
+  background: var(--bg-card);
+  border: 1.5px solid var(--border-warm);
+  border-radius: 20px;
+  box-shadow: 0 2px 10px rgba(28, 25, 23, 0.05);
+}
+
+.fqh-curiosity-blur {
+  filter: blur(7px);
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Ensure MapLibre canvas controls stay above fog overlays */
+.maplibregl-ctrl-group {
+  border-radius: 14px !important;
+  overflow: hidden;
+  background: rgba(11, 18, 33, 0.88) !important;
+  border: 1px solid rgba(245, 158, 11, 0.35) !important;
+}
+.maplibregl-ctrl-group button {
+  width: 42px !important;
+  height: 42px !important;
+}
+.maplibregl-ctrl-icon {
+  filter: invert(1);
+}
