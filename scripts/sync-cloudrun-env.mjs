@@ -63,7 +63,7 @@ try {
       `--env-vars-file=${tmpFile}`,
       "--quiet",
     ],
-    { stdio: "inherit" }
+    { stdio: "inherit", shell: process.platform === "win32" }
   );
   console.log("Done! Cloud Run environment variables updated.");
 } finally {
