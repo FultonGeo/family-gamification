@@ -1,36 +1,29 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Family Quest Hub
 
-## Getting Started
+An invite-only, iOS-first Progressive Web App (PWA) for connecting family across generations with a stylized family map, chronological voice Vault, Gold Star Landmarks, and turn-based mini-games.
 
-First, run the development server:
+## Architecture
+- **Frontend / API:** Next.js 15 (App Router, TypeScript, Tailwind CSS v4)
+- **Database:** Neon PostgreSQL 18 + **PostGIS 3.6** (spatial landmarks, fuzzed city pins, `ST_Distance` Geo-Guess)
+- **Media Storage:** Private Google Cloud Storage bucket (`gs://family-gamification-518901-media`) served via Circle-scoped authenticated routes with HTTP `Range` (`206 Partial Content`) support for iOS Safari `<audio>`
+- **Map:** MapLibre GL JS v6 with 3 custom stylized OpenFreeMap vector themes (**Arcade**, **Heirloom**, **Night**) + Carto raster fallback
+- **Email:** Passwordless Magic Links & direct one-tap invites via **Resend** (`contact@getagenticschema.com`) or optional Gmail/SMTP (`nodemailer`)
+- **Hosting:** Google Cloud Run (`family-quest-hub`, `us-east1`, project `family-gamification-518901`)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Environment Setup & Rotating Secrets
+1. `.env.local` holds your local secrets and is **git-ignored** (never committed to GitHub). Copy `.env.example` → `.env.local` if setting up a fresh clone.
+2. To update or rotate any secret (for example, pasting a new `RESEND_API_KEY`):
+   - Edit `.env.local` and save the file.
+   - Push the updated values straight to Cloud Run with one command:
+     ```bash
+     npm run sync:env
+     ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Commands
+| Command | Purpose |
+| :--- | :--- |
+| `npm run dev` | Start local dev server (copies MapLibre v6 worker automatically) |
+| `npm run db:setup` | Apply idempotent PostGIS schema and seed all 37 starter quest templates |
+| `npm run build` | Build production standalone bundle |
+| `npm run test:e2e` | Run the multi-account Playwright E2E suite (Fulton & Viramontes families) |
+| `npm run sync:env` | Sync `.env.local` variables to Google Cloud Run securely |

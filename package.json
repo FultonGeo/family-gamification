@@ -10,7 +10,8 @@
     "start": "next start",
     "lint": "eslint",
     "db:setup": "tsx scripts/db-setup.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "sync:env": "node scripts/sync-cloudrun-env.mjs"
   },
   "dependencies": {
     "@google-cloud/storage": "^9.1.0",
