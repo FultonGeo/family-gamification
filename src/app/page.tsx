@@ -189,7 +189,7 @@ export default function WorldMapPage() {
               setSelectedMember(null);
               setPickMode(true);
             }}
-            className="tap-target fixed bottom-[calc(env(safe-area-inset-bottom,0px)+88px)] right-4 z-30 rounded-full bg-amber-500 hover:bg-amber-400 text-[#0B1221] font-extrabold px-5 py-3.5 shadow-2xl flex items-center gap-2 border-2 border-[#FEF3C7]"
+            className="tap-target fixed bottom-[calc(env(safe-area-inset-bottom,0px)+106px)] right-4 z-30 rounded-full bg-amber-500 hover:bg-amber-400 text-[#0B1221] font-extrabold px-5 py-3.5 shadow-2xl flex items-center gap-2 border-2 border-[#FEF3C7]"
           >
             <Plus className="w-5 h-5" />
             Pin Landmark
@@ -198,7 +198,7 @@ export default function WorldMapPage() {
 
         {/* Quick Privacy Caption */}
         {!pickMode && !selectedPin && !selectedMember && (
-          <div className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+90px)] left-3 z-20 bg-[#0B1221]/85 text-slate-200 text-xs px-3 py-1.5 rounded-xl border border-slate-600/60 max-w-[52vw]">
+          <div className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+114px)] left-3 z-20 bg-[#0B1221]/85 text-slate-200 text-xs px-3 py-1.5 rounded-xl border border-slate-600/60 max-w-[52vw]">
             <MapPin className="inline w-3.5 h-3.5 text-sky-400 mr-1" />
             City-level privacy pins
           </div>

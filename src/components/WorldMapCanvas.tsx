@@ -206,7 +206,7 @@ export default function WorldMapCanvas({
       const el = document.createElement("button");
       el.type = "button";
       el.setAttribute("aria-label", `${member.displayName} in ${member.cityLabel || "family circle"}`);
-      el.style.position = "relative";
+      // Do NOT override position: relative here — MapLibre GL uses position: absolute to anchor markers!
       el.style.width = "44px";
       el.style.height = "44px";
       el.style.borderRadius = "9999px";
