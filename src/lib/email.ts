@@ -23,6 +23,9 @@ export async function sendMagicLinkEmail(opts: {
   const expiresNote =
     opts.expiresNote || "This link expires soon and can only be used once.";
 
+  const plainBody = bodyText.replace(/<[^>]+>/g, "");
+  const text = `${heading}\n\n${plainBody}\n\n${buttonText}: ${opts.verifyUrl}\n\n${expiresNote}`;
+
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; background: #F5EFE6; color: #1C1917; border-radius: 16px;">
       <h1 style="font-size: 24px; margin-bottom: 12px;">${heading}</h1>
@@ -37,14 +40,16 @@ export async function sendMagicLinkEmail(opts: {
   // Priority 1: Resend API
   const resendKey = process.env.RESEND_API_KEY;
   if (resendKey) {
-    const from = process.env.EMAIL_FROM || "Family Quest Hub <onboarding@resend.dev>";
+    const from =
+      process.env.EMAIL_FROM ||
+      "Family Quest Hub <contact@getagenticschema.com>";
     const sendRes = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${resendKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ from, to: [opts.to], subject, html }),
+      body: JSON.stringify({ from, to: [opts.to], subject, html, text }),
     });
     if (!sendRes.ok) {
       const errText = await sendRes.text();
@@ -70,7 +75,7 @@ export async function sendMagicLinkEmail(opts: {
       secure: port === 465,
       auth: { user: smtpUser, pass: smtpPass },
     });
-    await transporter.sendMail({ from, to: opts.to, subject, html });
+    await transporter.sendMail({ from, to: opts.to, subject, html, text });
     return {
       sentVia: "smtp",
       message: `Check ${opts.to} for your one-tap sign-in link.`,
