@@ -7,6 +7,7 @@ import { AppShell } from "@/components/AppShell";
 import { useApp } from "@/components/AppContext";
 import { VoiceRecorder } from "@/components/VoiceRecorder";
 import { ImageUploader } from "@/components/ImageUploader";
+import { MAP_THEMES, type MapTheme } from "@/lib/map-styles";
 import type { CircleMember, LandmarkPin } from "@/lib/types";
 
 const WorldMapCanvas = dynamic(() => import("@/components/WorldMapCanvas"), { ssr: false });
@@ -18,6 +19,27 @@ export default function WorldMapPage() {
   const [litCitiesCount, setLitCitiesCount] = useState(0);
   const [selectedPin, setSelectedPin] = useState<LandmarkPin | null>(null);
   const [selectedMember, setSelectedMember] = useState<CircleMember | null>(null);
+  const [mapTheme, setMapTheme] = useState<MapTheme>("arcade");
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("fqh_map_theme") as MapTheme | null;
+      if (saved === "arcade" || saved === "heirloom" || saved === "night") {
+        setMapTheme(saved);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const chooseMapTheme = (t: MapTheme) => {
+    setMapTheme(t);
+    try {
+      window.localStorage.setItem("fqh_map_theme", t);
+    } catch {
+      // ignore
+    }
+  };
 
   // Drop new Gold Star Landmark mode
   const [pickMode, setPickMode] = useState(false);
@@ -96,10 +118,11 @@ export default function WorldMapPage() {
       fullBleed
       hintText="Tap any glowing Gold Star to read or hear a family memory. Tap 'Pin Landmark' to add your own spot to the map!"
     >
-      <div className="relative flex-1 w-full bg-[#0B1221]" style={{ minHeight: "calc(100dvh - 140px)" }}>
+      <div className="relative w-full h-[calc(100dvh-132px)] min-h-[460px] bg-[#060E1F]">
         <WorldMapCanvas
           members={members}
           landmarks={landmarks}
+          theme={mapTheme}
           onSelectLandmark={(pin) => {
             setSelectedMember(null);
             setSelectedPin(pin);
@@ -113,7 +136,7 @@ export default function WorldMapPage() {
           onPickCoords={(c) => setPickedCoords(c)}
         />
 
-        {/* Top-left Cooperative Fog-of-War HUD Pill */}
+        {/* Top-left Cooperative Fog-of-War HUD Pill & Map Style Switcher */}
         <div className="absolute top-3 left-3 z-20 flex flex-col gap-2 max-w-[78vw]">
           <div className="flex items-center gap-2 bg-[#0B1221]/90 backdrop-blur-md text-amber-200 border border-amber-400/50 rounded-2xl px-3.5 py-2 shadow-lg">
             <Sparkles className="w-5 h-5 text-amber-400 shrink-0" />
@@ -125,6 +148,27 @@ export default function WorldMapPage() {
                 {landmarks.length} Gold Star Landmarks • {members.length} Family Pins
               </div>
             </div>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Map style"
+            className="inline-flex self-start items-center gap-1 bg-[#0B1221]/90 backdrop-blur-md border border-amber-400/40 rounded-2xl p-1 shadow-lg"
+          >
+            {MAP_THEMES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => chooseMapTheme(t.id)}
+                className={`min-h-[36px] px-3 rounded-xl text-xs font-extrabold transition ${
+                  mapTheme === t.id
+                    ? "bg-amber-500 text-[#0B1221]"
+                    : "text-slate-200 hover:text-white"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
 
           {pickMode && (

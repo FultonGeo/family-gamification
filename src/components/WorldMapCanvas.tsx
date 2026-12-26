@@ -1,16 +1,19 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { CircleMember, LandmarkPin } from "@/lib/types";
+import { getStylizedMapStyle, type MapTheme } from "@/lib/map-styles";
 
-// Free, no-API-key dark vector style ideal for the retro-arcade Family World Map
-const DARK_ARCADE_STYLE =
-  "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
+// Ensure MapLibre v6 Web Worker resolves cleanly under Next.js Turbopack
+if (typeof window !== "undefined") {
+  maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
+}
 
 export interface WorldMapCanvasProps {
   members: CircleMember[];
   landmarks: LandmarkPin[];
+  theme?: MapTheme;
   onSelectLandmark?: (pin: LandmarkPin) => void;
   onSelectMember?: (member: CircleMember) => void;
   pickMode?: boolean;
@@ -20,9 +23,62 @@ export interface WorldMapCanvasProps {
   compact?: boolean;
 }
 
+function ensureLitCitiesOverlay(
+  map: maplibregl.Map,
+  features: GeoJSON.Feature[],
+  theme: MapTheme
+) {
+  const ringColor = theme === "night" ? "#38BDF8" : theme === "heirloom" ? "#C2410C" : "#FBBF24";
+  const glowColor = theme === "night" ? "#38BDF8" : theme === "heirloom" ? "#D97706" : "#F59E0B";
+  const existing = map.getSource("lit-cities") as maplibregl.GeoJSONSource | undefined;
+  if (existing) {
+    existing.setData({ type: "FeatureCollection", features });
+    if (map.getLayer("lit-cities-glow")) {
+      map.setPaintProperty("lit-cities-glow", "circle-color", glowColor);
+    }
+    if (map.getLayer("lit-cities-ring")) {
+      map.setPaintProperty("lit-cities-ring", "circle-stroke-color", ringColor);
+    }
+    return;
+  }
+
+  try {
+    map.addSource("lit-cities", {
+      type: "geojson",
+      data: { type: "FeatureCollection", features },
+    });
+    map.addLayer({
+      id: "lit-cities-glow",
+      type: "circle",
+      source: "lit-cities",
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 24, 6, 52, 10, 96],
+        "circle-color": glowColor,
+        "circle-opacity": theme === "heirloom" ? 0.22 : 0.18,
+        "circle-blur": 0.85,
+      },
+    });
+    map.addLayer({
+      id: "lit-cities-ring",
+      type: "circle",
+      source: "lit-cities",
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 11, 6, 22, 10, 40],
+        "circle-color": "transparent",
+        "circle-stroke-color": ringColor,
+        "circle-stroke-width": 1.6,
+        "circle-stroke-opacity": 0.5,
+      },
+    });
+  } catch {
+    // Style may still be transitioning
+  }
+}
+
 export default function WorldMapCanvas({
   members,
   landmarks,
+  theme = "arcade",
   onSelectLandmark,
   onSelectMember,
   pickMode = false,
@@ -38,6 +94,10 @@ export default function WorldMapCanvas({
   const revealMarkerRef = useRef<maplibregl.Marker | null>(null);
   const onPickRef = useRef(onPickCoords);
   const pickModeRef = useRef(pickMode);
+  const featuresRef = useRef<GeoJSON.Feature[]>([]);
+  const themeRef = useRef<MapTheme>(theme);
+  const [mapReady, setMapReady] = useState(false);
+  const mountedThemeRef = useRef<MapTheme>(theme);
 
   useEffect(() => {
     onPickRef.current = onPickCoords;
@@ -45,70 +105,86 @@ export default function WorldMapCanvas({
   }, [onPickCoords, pickMode]);
 
   useEffect(() => {
-    if (!containerRef.current || mapRef.current) return;
+    themeRef.current = theme;
+  }, [theme]);
 
-    const map = new maplibregl.Map({
-      container: containerRef.current,
-      style: DARK_ARCADE_STYLE,
-      center: [-88, 39.5],
-      zoom: compact ? 3.1 : 3.7,
-      attributionControl: { compact: true },
-    });
+  // Initialize MapLibre map once with stylized OpenFreeMap vector theme
+  useEffect(() => {
+    let cancelled = false;
+    let resizeObserver: ResizeObserver | null = null;
 
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+    async function initMap() {
+      if (!containerRef.current || mapRef.current) return;
+      maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
+      const style = await getStylizedMapStyle(mountedThemeRef.current);
+      if (cancelled || !containerRef.current) return;
 
-    map.on("click", (ev) => {
-      if (pickModeRef.current && onPickRef.current) {
-        onPickRef.current({
-          lat: Number(ev.lngLat.lat.toFixed(4)),
-          lng: Number(ev.lngLat.lng.toFixed(4)),
-        });
-      }
-    });
-
-    map.on("load", () => {
-      // Cooperative "Light Up the Map" Fog-of-War glow halos around visited/home cities
-      map.addSource("lit-cities", {
-        type: "geojson",
-        data: { type: "FeatureCollection", features: [] },
+      const map = new maplibregl.Map({
+        container: containerRef.current,
+        style,
+        center: [-88, 39.5],
+        zoom: compact ? 3.1 : 3.7,
+        attributionControl: { compact: true },
       });
-      map.addLayer({
-        id: "lit-cities-glow",
-        type: "circle",
-        source: "lit-cities",
-        paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 22, 6, 48, 10, 90],
-          "circle-color": "#F59E0B",
-          "circle-opacity": 0.16,
-          "circle-blur": 0.85,
-        },
-      });
-      map.addLayer({
-        id: "lit-cities-ring",
-        type: "circle",
-        source: "lit-cities",
-        paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 10, 6, 20, 10, 38],
-          "circle-color": "transparent",
-          "circle-stroke-color": "#FBBF24",
-          "circle-stroke-width": 1.5,
-          "circle-stroke-opacity": 0.4,
-        },
-      });
-    });
 
-    mapRef.current = map;
+      map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+
+      map.on("click", (ev) => {
+        if (pickModeRef.current && onPickRef.current) {
+          onPickRef.current({
+            lat: Number(ev.lngLat.lat.toFixed(4)),
+            lng: Number(ev.lngLat.lng.toFixed(4)),
+          });
+        }
+      });
+
+      map.on("style.load", () => {
+        ensureLitCitiesOverlay(map, featuresRef.current, themeRef.current);
+        setMapReady(true);
+      });
+
+      resizeObserver = new ResizeObserver(() => {
+        map.resize();
+      });
+      resizeObserver.observe(containerRef.current);
+
+      mapRef.current = map;
+      // Kick initial resize after layout settles on iOS Safari
+      window.setTimeout(() => map.resize(), 150);
+    }
+
+    initMap();
 
     return () => {
-      map.remove();
-      mapRef.current = null;
+      cancelled = true;
+      resizeObserver?.disconnect();
+      if (mapRef.current) {
+        mapRef.current.remove();
+        mapRef.current = null;
+      }
+      setMapReady(false);
     };
   }, [compact]);
+
+  // Swap theme seamlessly without destroying the map instance
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || theme === mountedThemeRef.current) return;
+    mountedThemeRef.current = theme;
+    let cancelled = false;
+    getStylizedMapStyle(theme).then((style) => {
+      if (cancelled || !mapRef.current) return;
+      map.setStyle(style);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [theme, mapReady]);
 
   // Sync Fog-of-War lit city halos, member avatar pins, and Gold Star landmark markers
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
+    if (!map || !mapReady) return;
 
     markersRef.current.forEach((m) => m.remove());
     markersRef.current = [];
@@ -212,22 +288,13 @@ export default function WorldMapCanvas({
       markersRef.current.push(marker);
     }
 
-    const updateSource = () => {
-      const src = map.getSource("lit-cities") as maplibregl.GeoJSONSource | undefined;
-      if (src) {
-        src.setData({ type: "FeatureCollection", features });
-      }
-    };
-    if (map.isStyleLoaded()) {
-      updateSource();
-    } else {
-      map.once("load", updateSource);
-    }
+    featuresRef.current = features;
+    ensureLitCitiesOverlay(map, features, theme);
 
     if (!compact && hasBounds && !pickMode) {
       map.fitBounds(bounds, { padding: 70, maxZoom: 6.5, duration: 700 });
     }
-  }, [members, landmarks, onSelectLandmark, onSelectMember, compact, pickMode]);
+  }, [members, landmarks, theme, onSelectLandmark, onSelectMember, compact, pickMode, mapReady]);
 
   // Interactive pin-drop marker
   useEffect(() => {
@@ -280,10 +347,11 @@ export default function WorldMapCanvas({
   }, [revealCoords]);
 
   return (
-    <div
-      ref={containerRef}
-      className={`w-full h-full ${pickMode ? "cursor-crosshair" : ""}`}
-      style={{ minHeight: compact ? 250 : 420 }}
-    />
+    <div className="relative w-full h-full">
+      <div
+        ref={containerRef}
+        className={`absolute inset-0 w-full h-full ${pickMode ? "cursor-crosshair" : ""}`}
+      />
+    </div>
   );
 }

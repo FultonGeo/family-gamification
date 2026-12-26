@@ -10,7 +10,6 @@ interface AppContextValue {
   user: UserProfile | null;
   circles: CircleSummary[];
   activeCircle: CircleSummary | null;
-  demoEnabled: boolean;
   toast: string | null;
   showIosGuide: boolean;
   setShowIosGuide: (open: boolean) => void;
@@ -31,7 +30,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [circles, setCircles] = useState<CircleSummary[]>([]);
   const [activeCircleId, setActiveCircleIdState] = useState<string | null>(null);
-  const [demoEnabled, setDemoEnabled] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [showIosGuide, setShowIosGuide] = useState(false);
 
@@ -105,7 +103,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      setDemoEnabled(Boolean(data.demoEnabled));
       if (data.authenticated && data.user) {
         setUser(data.user);
         const list: CircleSummary[] = data.circles || [];
@@ -164,7 +161,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         user,
         circles,
         activeCircle,
-        demoEnabled,
         toast,
         showIosGuide,
         setShowIosGuide,

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { query } from "@/lib/db";
 import { generateOpaqueToken, getOriginFromRequest, hashToken } from "@/lib/auth";
+import { sendMagicLinkEmail } from "@/lib/email";
 
 const bodySchema = z.object({
   email: z.string().email().max(200),
@@ -31,56 +32,28 @@ export async function POST(req: NextRequest) {
     const origin = getOriginFromRequest(req);
     const verifyUrl = `${origin}/api/auth/verify?token=${encodeURIComponent(rawToken)}`;
 
-    // Send real email via Resend when configured
-    const resendKey = process.env.RESEND_API_KEY;
-    if (resendKey) {
-      const from = process.env.EMAIL_FROM || "Family Quest Hub <onboarding@resend.dev>";
-      const sendRes = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from,
-          to: [email],
-          subject: "Your Family Quest Hub Sign-In Link",
-          html: `
-            <div style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; background: #F5EFE6; color: #1C1917; border-radius: 16px;">
-              <h1 style="font-size: 24px; margin-bottom: 12px;">Family Quest Hub</h1>
-              <p style="font-size: 18px; line-height: 1.5;">Tap the button below to jump straight into your family's map, voice vault, and quests. No password needed!</p>
-              <p style="margin: 28px 0;">
-                <a href="${verifyUrl}" style="background: #D97706; color: #ffffff; padding: 14px 24px; border-radius: 12px; font-size: 18px; font-weight: 700; text-decoration: none; display: inline-block;">Open Family Quest Hub</a>
-              </p>
-              <p style="font-size: 14px; color: #57534E;">This link expires in 15 minutes and can only be used once.</p>
-            </div>
-          `,
-        }),
-      });
-      if (!sendRes.ok) {
-        const errText = await sendRes.text();
-        console.error("Resend email failed:", errText);
-        return NextResponse.json(
-          { error: "Could not send sign-in email right now. Please try again." },
-          { status: 502 }
-        );
-      }
+    const emailResult = await sendMagicLinkEmail({
+      to: email,
+      verifyUrl,
+      expiresNote: "This link expires in 15 minutes and can only be used once.",
+    });
+
+    if (emailResult.sentVia === "preview") {
       return NextResponse.json({
         ok: true,
-        sentVia: "email",
-        message: `Check ${email} for your one-tap sign-in link.`,
+        sentVia: "preview",
+        previewUrl: verifyUrl,
+        message: emailResult.message,
       });
     }
 
-    // Immediate testing preview when RESEND_API_KEY is not configured yet
     return NextResponse.json({
       ok: true,
-      sentVia: "preview",
-      previewUrl: verifyUrl,
-      message: "Magic link created! Email sending isn't configured yet, so use the one-tap preview link below.",
+      sentVia: emailResult.sentVia,
+      message: emailResult.message,
     });
   } catch (err) {
     console.error("magic-link error:", err);
-    return NextResponse.json({ error: "Failed to create sign-in link." }, { status: 500 });
+    return NextResponse.json({ error: "Failed to create or send sign-in link." }, { status: 500 });
   }
 }

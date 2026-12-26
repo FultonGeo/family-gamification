@@ -5,6 +5,7 @@ import QRCode from "qrcode";
 import {
   Users,
   Copy,
+  Share2,
   ShieldCheck,
   Award,
   Bell,
@@ -14,8 +15,10 @@ import {
   Flame,
   Eye,
   Volume2,
+  Send,
+  Crown,
 } from "lucide-react";
-import { useApp, saveRefreshToken } from "@/components/AppContext";
+import { useApp } from "@/components/AppContext";
 import { AppShell as Shell } from "@/components/AppShell";
 import type { CircleMember } from "@/lib/types";
 import { nextTitleInfo } from "@/lib/titles";
@@ -35,7 +38,6 @@ export default function CirclesProfilePage() {
   const {
     user,
     activeCircle,
-    demoEnabled,
     refreshSession,
     setActiveCircleId,
     setShowIosGuide,
@@ -49,6 +51,18 @@ export default function CirclesProfilePage() {
   const [newCircleName, setNewCircleName] = useState("");
   const [creatingCircle, setCreatingCircle] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(false);
+
+  // Direct one-tap sign-in link generator (great for texting Dad or family!)
+  const [directName, setDirectName] = useState("");
+  const [directEmail, setDirectEmail] = useState("");
+  const [directRel, setDirectRel] = useState("");
+  const [directVip, setDirectVip] = useState(false);
+  const [generatingDirect, setGeneratingDirect] = useState(false);
+  const [directResult, setDirectResult] = useState<{
+    url: string;
+    message: string;
+    name: string;
+  } | null>(null);
 
   const loadMembers = useCallback(async () => {
     if (!activeCircle) return;
@@ -72,6 +86,83 @@ export default function CirclesProfilePage() {
     if (!inviteUrl) return;
     await navigator.clipboard.writeText(inviteUrl);
     showToast("Invite link copied!");
+  };
+
+  const shareInvite = async () => {
+    if (!inviteUrl || !activeCircle) return;
+    if (typeof navigator !== "undefined" && navigator.share) {
+      try {
+        await navigator.share({
+          title: `Join ${activeCircle.name} on Family Quest Hub`,
+          text: `Tap this link to join ${activeCircle.name} on Family Quest Hub:`,
+          url: inviteUrl,
+        });
+        return;
+      } catch {
+        // User cancelled or share failed — fall through to clipboard if needed
+      }
+    }
+    await copyInvite();
+  };
+
+  const createDirectLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeCircle || !directName.trim() || !directEmail.trim()) return;
+    setGeneratingDirect(true);
+    setDirectResult(null);
+    try {
+      const res = await fetch(`/api/circles/${activeCircle.id}/direct-link`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          displayName: directName.trim(),
+          email: directEmail.trim(),
+          relationshipLabel: directRel.trim() || "Family Member",
+          isSeniorVip: directVip,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not create link");
+      setDirectResult({
+        url: data.directSignInUrl,
+        message: data.message,
+        name: directName.trim(),
+      });
+      setDirectName("");
+      setDirectEmail("");
+      setDirectRel("");
+      setDirectVip(false);
+      await loadMembers();
+      showToast("Personal one-tap sign-in link ready!");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not create link");
+    } finally {
+      setGeneratingDirect(false);
+    }
+  };
+
+  const shareDirectLink = async () => {
+    if (!directResult || !activeCircle) return;
+    if (typeof navigator !== "undefined" && navigator.share) {
+      try {
+        await navigator.share({
+          title: `Your Family Quest Hub Link`,
+          text: `Hi ${directResult.name}! Tap this one-time link to open ${activeCircle.name} (no password needed):`,
+          url: directResult.url,
+        });
+        return;
+      } catch {
+        // Fall back to copy
+      }
+    }
+    await navigator.clipboard.writeText(directResult.url);
+    showToast("One-tap link copied! Paste it into a text message.");
+  };
+
+  const copyDirectLink = async () => {
+    if (!directResult) return;
+    await navigator.clipboard.writeText(directResult.url);
+    showToast("One-tap link copied!");
   };
 
   const createCircle = async (e: React.FormEvent) => {
@@ -137,24 +228,10 @@ export default function CirclesProfilePage() {
     }
   };
 
-  const switchDemoUser = async (email: string) => {
-    const res = await fetch("/api/auth/demo", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email }),
-    });
-    const data = await res.json();
-    if (res.ok) {
-      if (data.refreshToken) await saveRefreshToken(data.refreshToken);
-      await refreshSession();
-      showToast(`Switched to ${data.user.displayName}!`);
-    }
-  };
-
   const titleMeta = user ? nextTitleInfo(user.xp) : null;
 
   return (
-    <Shell hintText="Here you can invite family with a QR code, adjust Large Text and Audio Hints, and see everyone's titles and streak shields.">
+    <Shell hintText="Here you can invite family with a QR code or a personal one-tap text link, adjust Large Text and Audio Hints, and see everyone's titles and streak shields.">
       <div className="space-y-6">
         {/* Profile XP & Titles */}
         {user && (
@@ -227,14 +304,105 @@ export default function CirclesProfilePage() {
                   className="w-40 h-40 mx-auto rounded-xl border border-[#E4D8C8] bg-white p-1"
                 />
               )}
-              <button
-                onClick={copyInvite}
-                className="tap-target w-full rounded-xl bg-[#0B1221] text-amber-300 font-bold py-2.5 flex items-center justify-center gap-2"
-              >
-                <Copy className="w-4 h-4" />
-                Copy Invite Link
-              </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  onClick={shareInvite}
+                  className="tap-target w-full rounded-xl bg-[#D97706] text-white font-bold py-2.5 flex items-center justify-center gap-2"
+                >
+                  <Share2 className="w-4 h-4" />
+                  Share Invite Link
+                </button>
+                <button
+                  onClick={copyInvite}
+                  className="tap-target w-full rounded-xl bg-[#0B1221] text-amber-300 font-bold py-2.5 flex items-center justify-center gap-2"
+                >
+                  <Copy className="w-4 h-4" />
+                  Copy Invite Link
+                </button>
+              </div>
             </div>
+
+            {/* Direct One-Tap Sign-In Link for Dad / Family */}
+            <form
+              onSubmit={createDirectLink}
+              className="rounded-2xl bg-amber-50/70 border border-amber-300 p-4 space-y-3"
+            >
+              <div>
+                <h3 className="font-extrabold text-base flex items-center gap-1.5">
+                  <Crown className="w-4 h-4 text-amber-700" />
+                  Send Dad / Family Member a One-Tap Sign-In Link
+                </h3>
+                <p className="text-xs text-[#57534E]">
+                  Creates a personal 24-hour link you can text via iMessage — skips typing an email or password!
+                </p>
+              </div>
+              <input
+                type="text"
+                required
+                value={directName}
+                onChange={(e) => setDirectName(e.target.value)}
+                placeholder="Name (e.g., Dad / George)"
+                className="w-full rounded-xl border border-[#E4D8C8] bg-white px-3 py-2.5"
+              />
+              <input
+                type="email"
+                required
+                value={directEmail}
+                onChange={(e) => setDirectEmail(e.target.value)}
+                placeholder="Email (used as their account ID)"
+                className="w-full rounded-xl border border-[#E4D8C8] bg-white px-3 py-2.5"
+              />
+              <input
+                type="text"
+                value={directRel}
+                onChange={(e) => setDirectRel(e.target.value)}
+                placeholder="Relationship Label (e.g., Nick's Dad)"
+                className="w-full rounded-xl border border-[#E4D8C8] bg-white px-3 py-2.5"
+              />
+              <label className="tap-target flex items-center justify-between gap-3 rounded-xl bg-white border border-amber-200 px-3 py-2.5 cursor-pointer">
+                <span className="text-sm font-bold">
+                  Senior VIP Mode (Large Text + Audio Hints)
+                </span>
+                <input
+                  type="checkbox"
+                  checked={directVip}
+                  onChange={(e) => setDirectVip(e.target.checked)}
+                  className="w-5 h-5 accent-amber-600"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={generatingDirect || !directName.trim() || !directEmail.trim()}
+                className="tap-target w-full rounded-xl bg-[#0B1221] text-amber-300 font-bold py-2.5 flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <Send className="w-4 h-4" />
+                {generatingDirect ? "Creating Link..." : "Create One-Tap Sign-In Link"}
+              </button>
+
+              {directResult && (
+                <div className="rounded-xl bg-white border border-emerald-300 p-3 space-y-2">
+                  <p className="text-xs font-semibold text-emerald-900">{directResult.message}</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={shareDirectLink}
+                      className="tap-target w-full rounded-xl bg-[#047857] text-white font-bold py-2 text-sm flex items-center justify-center gap-1.5"
+                    >
+                      <Share2 className="w-4 h-4" />
+                      Share via Text / iMessage
+                    </button>
+                    <button
+                      type="button"
+                      onClick={copyDirectLink}
+                      className="tap-target w-full rounded-xl bg-[#F5EFE6] border border-[#E4D8C8] text-[#1C1917] font-bold py-2 text-sm flex items-center justify-center gap-1.5"
+                    >
+                      <Copy className="w-4 h-4" />
+                      Copy Link
+                    </button>
+                  </div>
+                </div>
+              )}
+            </form>
 
             {/* Members with Relationship Labels */}
             <div className="space-y-2">
@@ -341,30 +509,6 @@ export default function CirclesProfilePage() {
               <Smartphone className="w-5 h-5 text-amber-700" />
               Show iPhone &ldquo;Add to Home Screen&rdquo; Guide
             </button>
-          </section>
-        )}
-
-        {/* Demo Persona Switcher */}
-        {demoEnabled && (
-          <section className="fqh-card p-5 space-y-3">
-            <h2 className="text-base font-extrabold">Preview Another Family Member</h2>
-            <div className="grid grid-cols-2 gap-2">
-              {[
-                ["nick@familyquest.demo", "Nick"],
-                ["dad@familyquest.demo", "Dad (VIP)"],
-                ["elena@familyquest.demo", "Elena"],
-                ["sam@familyquest.demo", "Sam"],
-              ].map(([email, label]) => (
-                <button
-                  key={email}
-                  type="button"
-                  onClick={() => switchDemoUser(email)}
-                  className="tap-target rounded-xl bg-[#F5EFE6] border border-[#E4D8C8] font-bold text-sm py-2"
-                >
-                  Switch to {label}
-                </button>
-              ))}
-            </div>
           </section>
         )}
 

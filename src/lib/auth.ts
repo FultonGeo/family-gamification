@@ -16,10 +16,6 @@ export function generateOpaqueToken(bytes = 32): string {
   return crypto.randomBytes(bytes).toString("hex");
 }
 
-export function isDemoLoginEnabled(): boolean {
-  return process.env.ENABLE_DEMO_LOGIN === "true" || process.env.NODE_ENV !== "production";
-}
-
 export function mapUserRow(row: Record<string, unknown>): UserProfile {
   const prefs = (row.accessibility_prefs || {}) as Partial<AccessibilityPrefs>;
   return {

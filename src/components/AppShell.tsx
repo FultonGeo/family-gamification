@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -12,6 +12,7 @@ import {
   Volume2,
   Flame,
   Sparkles,
+  LogOut,
 } from "lucide-react";
 import { useApp } from "./AppContext";
 import { IosInstallModal } from "./IosInstallModal";
@@ -33,8 +34,28 @@ export function AppShell({
   fullBleed?: boolean;
 }) {
   const pathname = usePathname();
-  const { user, circles, activeCircle, setActiveCircleId, loading, showIosGuide, setShowIosGuide } =
-    useApp();
+  const {
+    user,
+    circles,
+    activeCircle,
+    setActiveCircleId,
+    loading,
+    showIosGuide,
+    setShowIosGuide,
+    refreshSession,
+    showToast,
+    logout,
+  } = useApp();
+
+  // First-time user onboarding state (when circles.length === 0)
+  const [displayName, setDisplayName] = useState("");
+  const [circleName, setCircleName] = useState("");
+  const [circleType, setCircleType] = useState("primary_household");
+  const [relationshipLabel, setRelationshipLabel] = useState("Circle Host");
+  const [cityLabel, setCityLabel] = useState("");
+  const [inviteCode, setInviteCode] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [onboardingError, setOnboardingError] = useState<string | null>(null);
 
   const speakHint = () => {
     if (!hintText || typeof window === "undefined" || !("speechSynthesis" in window)) return;
@@ -42,6 +63,62 @@ export function AppShell({
     const utter = new SpeechSynthesisUtterance(hintText);
     utter.rate = 0.92;
     window.speechSynthesis.speak(utter);
+  };
+
+  const handleCreateFirstCircle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!circleName.trim()) return;
+    setSubmitting(true);
+    setOnboardingError(null);
+    try {
+      const res = await fetch("/api/circles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: circleName.trim(),
+          circleType,
+          relationshipLabel: relationshipLabel.trim() || "Circle Host",
+          displayName: displayName.trim() || undefined,
+          cityLabel: cityLabel.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not create Circle.");
+      await refreshSession();
+      setActiveCircleId(data.circle.id);
+      showToast(`Created "${data.circle.name}" with 3 starter quests!`);
+    } catch (err) {
+      setOnboardingError(err instanceof Error ? err.message : "Could not create Circle.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleJoinByCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteCode.trim()) return;
+    setSubmitting(true);
+    setOnboardingError(null);
+    try {
+      const cleaned = inviteCode.trim().split("/join/").pop()?.trim() || inviteCode.trim();
+      const res = await fetch("/api/circles/join", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          inviteToken: cleaned,
+          relationshipLabel: relationshipLabel.trim() || "Family Member",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Invite code not found.");
+      await refreshSession();
+      setActiveCircleId(data.circleId);
+      showToast(`Joined "${data.circleName}"!`);
+    } catch (err) {
+      setOnboardingError(err instanceof Error ? err.message : "Could not join Circle.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (loading || !user) {
@@ -53,6 +130,123 @@ export function AppShell({
           </div>
           <p className="text-lg font-semibold text-[#1C1917]">Opening Family Quest Hub...</p>
         </div>
+      </div>
+    );
+  }
+
+  // Warm first-time onboarding for real users who haven't joined/created a Circle yet
+  if (circles.length === 0) {
+    return (
+      <div className="min-h-dvh bg-[#F5EFE6] text-[#1C1917] px-5 py-8 safe-pt safe-pb flex flex-col justify-center">
+        <div className="w-full max-w-md mx-auto space-y-5">
+          <div className="text-center space-y-2">
+            <div className="w-16 h-16 rounded-2xl bg-[#0B1221] text-amber-400 flex items-center justify-center mx-auto shadow-lg border-2 border-amber-400/50">
+              <Sparkles className="w-8 h-8" />
+            </div>
+            <h1 className="text-2xl font-extrabold">Welcome — Create Your First Family Circle</h1>
+            <p className="text-sm text-[#57534E]">
+              Signed in as <strong>{user.email}</strong>. Start a private family hub in seconds — we&apos;ll load 3 starter quests automatically.
+            </p>
+          </div>
+
+          <form onSubmit={handleCreateFirstCircle} className="fqh-card p-5 space-y-3.5">
+            <div>
+              <label className="block text-sm font-bold mb-1">Your Name</label>
+              <input
+                type="text"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder={user.displayName}
+                className="w-full rounded-xl border border-[#E4D8C8] bg-white px-3.5 py-2.5"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-bold mb-1">Circle Name</label>
+              <input
+                type="text"
+                required
+                value={circleName}
+                onChange={(e) => setCircleName(e.target.value)}
+                placeholder="e.g., The Fulton Family"
+                className="w-full rounded-xl border border-[#E4D8C8] bg-white px-3.5 py-2.5"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-bold mb-1">Circle Type</label>
+              <select
+                value={circleType}
+                onChange={(e) => setCircleType(e.target.value)}
+                className="w-full rounded-xl border border-[#E4D8C8] bg-white px-3.5 py-2.5 min-h-[48px]"
+              >
+                <option value="primary_household">Primary Household</option>
+                <option value="siblings_and_dad">Siblings &amp; Dad</option>
+                <option value="extended_cousins">Extended Cousins</option>
+                <option value="close_friends">Close Friends</option>
+                <option value="all_hands_milestone">All-Hands Milestone Events</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-bold mb-1">Your Relationship Label</label>
+              <input
+                type="text"
+                value={relationshipLabel}
+                onChange={(e) => setRelationshipLabel(e.target.value)}
+                placeholder="e.g., Host, Dad, Daughter"
+                className="w-full rounded-xl border border-[#E4D8C8] bg-white px-3.5 py-2.5"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-bold mb-1">Home City (Optional)</label>
+              <input
+                type="text"
+                value={cityLabel}
+                onChange={(e) => setCityLabel(e.target.value)}
+                placeholder="e.g., Columbus, OH"
+                className="w-full rounded-xl border border-[#E4D8C8] bg-white px-3.5 py-2.5"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={submitting || !circleName.trim()}
+              className="tap-target w-full rounded-2xl bg-[#D97706] hover:bg-[#B45309] text-white font-extrabold text-lg py-3 disabled:opacity-50"
+            >
+              {submitting ? "Creating Circle..." : "Create My Family Circle"}
+            </button>
+          </form>
+
+          <form onSubmit={handleJoinByCode} className="fqh-card p-5 space-y-3">
+            <h2 className="text-base font-extrabold">Already have an invite code or link?</h2>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value)}
+                placeholder="Paste invite code or link"
+                className="flex-1 rounded-xl border border-[#E4D8C8] bg-white px-3 py-2.5"
+              />
+              <button
+                type="submit"
+                disabled={submitting || !inviteCode.trim()}
+                className="tap-target rounded-xl bg-[#0B1221] text-amber-300 font-bold px-4 disabled:opacity-50"
+              >
+                Join
+              </button>
+            </div>
+            {onboardingError && (
+              <p className="text-sm font-semibold text-[#9A3412]">{onboardingError}</p>
+            )}
+          </form>
+
+          <button
+            type="button"
+            onClick={logout}
+            className="tap-target w-full rounded-2xl bg-white border border-[#E4D8C8] text-[#57534E] font-bold py-2.5 flex items-center justify-center gap-2"
+          >
+            <LogOut className="w-4 h-4" />
+            Sign Out
+          </button>
+        </div>
+        <IosInstallModal open={showIosGuide} onClose={() => setShowIosGuide(false)} />
       </div>
     );
   }

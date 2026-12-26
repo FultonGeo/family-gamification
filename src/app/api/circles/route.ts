@@ -49,7 +49,11 @@ const createSchema = z.object({
     ])
     .default("primary_household"),
   relationshipLabel: z.string().min(1).max(60).default("Circle Host"),
+  displayName: z.string().min(1).max(80).optional(),
+  cityLabel: z.string().max(120).optional(),
 });
+
+const STARTER_TEMPLATE_IDS = ["MQ-01", "BQ-01", "SQ-08"];
 
 export async function POST(req: NextRequest) {
   const user = await getCurrentUserFromRequest(req);
@@ -59,6 +63,21 @@ export async function POST(req: NextRequest) {
     const parsed = createSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json({ error: "Please provide a valid circle name." }, { status: 400 });
+    }
+
+    if (parsed.data.displayName?.trim() || parsed.data.cityLabel?.trim()) {
+      await query(
+        `UPDATE users
+            SET display_name = COALESCE($2, display_name),
+                city_label = COALESCE($3, city_label),
+                last_active_at = now()
+          WHERE id = $1`,
+        [
+          user.id,
+          parsed.data.displayName?.trim() || null,
+          parsed.data.cityLabel?.trim() || null,
+        ]
+      );
     }
 
     const inviteToken = `${parsed.data.name
@@ -80,6 +99,35 @@ export async function POST(req: NextRequest) {
        VALUES ($1, $2, $3, 'owner')`,
       [circleId, user.id, parsed.data.relationshipLabel]
     );
+
+    // Automatically seed 3 welcoming starter quests from quest_templates
+    const tplRes = await query(
+      `SELECT id, quest_type, game_type, title, prompt_text, xp_reward, duration_hours
+         FROM quest_templates
+        WHERE id = ANY($1::text[])`,
+      [STARTER_TEMPLATE_IDS]
+    );
+    for (const t of tplRes.rows) {
+      const expiresAt = new Date(Date.now() + Number(t.duration_hours || 168) * 3600 * 1000);
+      await query(
+        `INSERT INTO quests (
+           circle_id, template_id, quest_type, game_type, title, prompt_text,
+           xp_reward, created_by, metadata, expires_at, status
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, '{}'::jsonb, $9, 'active')`,
+        [
+          circleId,
+          String(t.id),
+          String(t.quest_type),
+          String(t.game_type),
+          String(t.title),
+          String(t.prompt_text),
+          Number(t.xp_reward || 50),
+          user.id,
+          expiresAt,
+        ]
+      );
+    }
 
     return NextResponse.json({
       ok: true,

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUserFromRequest, isDemoLoginEnabled } from "@/lib/auth";
+import { getCurrentUserFromRequest } from "@/lib/auth";
 import { query } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +8,7 @@ export async function GET(req: NextRequest) {
   const user = await getCurrentUserFromRequest(req);
   if (!user) {
     return NextResponse.json(
-      { authenticated: false, user: null, demoEnabled: isDemoLoginEnabled() },
+      { authenticated: false, user: null },
       { status: 200 }
     );
   }
@@ -41,6 +41,5 @@ export async function GET(req: NextRequest) {
     authenticated: true,
     user,
     circles,
-    demoEnabled: isDemoLoginEnabled(),
   });
 }

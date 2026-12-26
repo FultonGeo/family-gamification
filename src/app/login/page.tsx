@@ -1,43 +1,15 @@
 "use client";
 
 import React, { Suspense, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Mail, Sparkles, ArrowRight, HeartHandshake } from "lucide-react";
-import { saveRefreshToken, useApp } from "@/components/AppContext";
-
-const DEMO_PERSONAS = [
-  {
-    email: "nick@familyquest.demo",
-    name: "Nick",
-    role: "Circle Host • Columbus, OH",
-    accent: "bg-[#0B1221] text-amber-300",
-  },
-  {
-    email: "dad@familyquest.demo",
-    name: "Dad (George)",
-    role: "VIP Senior Mode (Large Text + Audio Hints)",
-    accent: "bg-amber-500 text-[#0B1221]",
-  },
-  {
-    email: "elena@familyquest.demo",
-    name: "Elena",
-    role: "Sister • Austin, TX",
-    accent: "bg-[#047857] text-white",
-  },
-  {
-    email: "sam@familyquest.demo",
-    name: "Sam",
-    role: "Grandson • Seattle, WA",
-    accent: "bg-[#C2410C] text-white",
-  },
-];
+import { useSearchParams } from "next/navigation";
+import { Mail, Sparkles, ArrowRight, Copy } from "lucide-react";
+import { useApp } from "@/components/AppContext";
 
 function LoginForm() {
-  const router = useRouter();
   const params = useSearchParams();
   const inviteToken = params.get("invite") || undefined;
   const errParam = params.get("error");
-  const { refreshSession, demoEnabled, showToast } = useApp();
+  const { showToast } = useApp();
 
   const [email, setEmail] = useState("");
   const [sending, setSending] = useState(false);
@@ -72,27 +44,10 @@ function LoginForm() {
     }
   };
 
-  const enterDemo = async (demoEmail: string, name: string) => {
-    setSending(true);
-    try {
-      const res = await fetch("/api/auth/demo", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: demoEmail }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Demo login failed");
-      if (data.refreshToken) {
-        await saveRefreshToken(data.refreshToken);
-      }
-      await refreshSession();
-      showToast(`Welcome home, ${name}!`);
-      router.replace("/");
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Could not enter demo");
-    } finally {
-      setSending(false);
-    }
+  const copyPreviewLink = async () => {
+    if (!previewUrl) return;
+    await navigator.clipboard.writeText(previewUrl);
+    showToast("Sign-in link copied!");
   };
 
   return (
@@ -136,49 +91,33 @@ function LoginForm() {
           </button>
 
           {message && (
-            <div className="rounded-2xl bg-amber-50 border border-amber-300 p-3.5 text-sm font-medium space-y-2">
+            <div className="rounded-2xl bg-amber-50 border border-amber-300 p-3.5 text-sm font-medium space-y-2.5">
               <p>{message}</p>
               {previewUrl && (
-                <a
-                  href={previewUrl}
-                  className="tap-target w-full rounded-xl bg-[#0B1221] text-amber-300 font-bold px-4 py-2.5 flex items-center justify-center gap-2"
-                >
-                  Open One-Tap Sign-In Link
-                  <ArrowRight className="w-4 h-4" />
-                </a>
+                <div className="space-y-2">
+                  <a
+                    href={previewUrl}
+                    className="tap-target w-full rounded-xl bg-[#0B1221] text-amber-300 font-bold px-4 py-2.5 flex items-center justify-center gap-2"
+                  >
+                    Open One-Tap Sign-In Link
+                    <ArrowRight className="w-4 h-4" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={copyPreviewLink}
+                    className="tap-target w-full rounded-xl bg-white border border-amber-400 text-[#1C1917] font-bold px-4 py-2.5 flex items-center justify-center gap-2"
+                  >
+                    <Copy className="w-4 h-4" />
+                    Copy Sign-In Link
+                  </button>
+                  <p className="text-xs text-[#57534E]">
+                    Tip: Add <code>RESEND_API_KEY</code> or Gmail <code>SMTP_*</code> environment variables on Cloud Run to email Magic Links automatically.
+                  </p>
+                </div>
               )}
             </div>
           )}
         </form>
-
-        {(demoEnabled || true) && (
-          <div className="fqh-card p-5 space-y-3">
-            <div className="flex items-center gap-2 font-extrabold text-base">
-              <HeartHandshake className="w-5 h-5 text-amber-700" />
-              Try the Seeded Fulton Family Demo
-            </div>
-            <p className="text-sm text-[#57534E]">
-              Jump right in as any generation — try <strong>Dad (George)</strong> to preview Large Text &amp; Audio Hints!
-            </p>
-            <div className="grid grid-cols-1 gap-2.5">
-              {DEMO_PERSONAS.map((p) => (
-                <button
-                  key={p.email}
-                  type="button"
-                  disabled={sending}
-                  onClick={() => enterDemo(p.email, p.name)}
-                  className={`tap-target w-full rounded-2xl px-4 py-3 text-left flex items-center justify-between transition shadow-sm ${p.accent} disabled:opacity-60`}
-                >
-                  <div>
-                    <div className="font-extrabold text-base leading-tight">{p.name}</div>
-                    <div className="text-xs opacity-90">{p.role}</div>
-                  </div>
-                  <ArrowRight className="w-5 h-5 shrink-0" />
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );
