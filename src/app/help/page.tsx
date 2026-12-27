@@ -198,7 +198,19 @@ export default function HelpPrivacyPage() {
 
         {/* How the 5 Tabs Work */}
         <section className="fqh-card p-5 space-y-3">
-          <h2 className="text-lg font-extrabold text-[#231F1D]">Quick Tour of the 5 Tabs</h2>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h2 className="text-lg font-extrabold text-[#231F1D]">Quick Tour of the 5 Tabs</h2>
+            <button
+              type="button"
+              onClick={() => {
+                window.scrollTo({ top: 0 });
+                window.dispatchEvent(new Event("fqh:start-tour"));
+              }}
+              className="rounded-xl bg-[#C2410C] text-white text-xs font-extrabold px-3 py-2 tap-target hover:bg-[#9A3412] transition"
+            >
+              ▶ Replay Walkthrough
+            </button>
+          </div>
           <div className="space-y-2.5 text-sm">
             {[
               { icon: MapIcon, label: "Map", desc: "Vice 3D Map with personal 3D houses, pulsing GTA-style mission blips (M, ★, ?, 📷), collapsible Family menu, Real-Place Drops & US Geo-Radar." },

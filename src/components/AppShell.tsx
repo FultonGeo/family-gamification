@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -22,6 +22,7 @@ import { UserAvatar } from "./UserAvatar";
 import { ProfileSettingsModal } from "./ProfileSettingsModal";
 import { PushPromptBanner } from "./PushPromptBanner";
 import { HouseholdInviteBanner } from "./HouseholdInviteBanner";
+import { WelcomeTour } from "./WelcomeTour";
 import { looksLikeEmailName, RELATIONSHIP_GROUPS } from "@/lib/relationships";
 
 const TABS = [
@@ -68,6 +69,40 @@ export function AppShell({
   const [onboardingError, setOnboardingError] = useState<string | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [nameBannerDismissed, setNameBannerDismissed] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+
+  // Auto-start walkthrough once per user after they have a Circle (and install modal is closed)
+  useEffect(() => {
+    if (typeof window === "undefined" || !user) return;
+    if (circles.length === 0 || showIosGuide) return;
+    if (navigator.webdriver) return;
+    try {
+      if (window.localStorage.getItem(`fqh_tour_done_${user.id}`) !== "1") {
+        setTourOpen(true);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [user, circles.length, showIosGuide]);
+
+  // Allow replaying the walkthrough from Help & Privacy
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleStartTour = () => setTourOpen(true);
+    window.addEventListener("fqh:start-tour", handleStartTour);
+    return () => window.removeEventListener("fqh:start-tour", handleStartTour);
+  }, []);
+
+  const closeTour = () => {
+    if (typeof window !== "undefined" && user) {
+      try {
+        window.localStorage.setItem(`fqh_tour_done_${user.id}`, "1");
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    setTourOpen(false);
+  };
 
   const speakHint = () => {
     if (!hintText || typeof window === "undefined" || !("speechSynthesis" in window)) return;
@@ -339,6 +374,7 @@ export function AppShell({
           <div className="flex items-center gap-1.5 shrink-0">
             {activeCircle && (
               <div
+                data-tour="streak"
                 title="Weekly Streak & Shields"
                 className="hidden xs:flex sm:flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#FBF9F5] border border-[#E6DDD0] text-xs font-extrabold text-[#231F1D]"
               >
@@ -364,6 +400,7 @@ export function AppShell({
             )}
             <Link
               href="/help"
+              data-tour="help"
               aria-label="Help, FAQ and Privacy Center"
               title="Help, FAQ & Baby-Safe Privacy"
               className="w-10 h-10 rounded-full bg-[#FBF9F5] border border-[#E6DDD0] hover:border-[#C2410C]/50 text-[#5C5550] hover:text-[#C2410C] flex items-center justify-center transition shrink-0"
@@ -372,6 +409,7 @@ export function AppShell({
             </Link>
             <button
               type="button"
+              data-tour="profile"
               onClick={() => setProfileOpen(true)}
               aria-label="Open profile and settings"
               title={`${user.displayName} — Profile & Settings`}
@@ -464,6 +502,7 @@ export function AppShell({
               <Link
                 key={tab.href}
                 href={tab.href}
+                data-tour={`tab-${tab.label.toLowerCase()}`}
                 title={tab.tip}
                 className={`relative tap-target flex flex-col items-center justify-center rounded-2xl py-1.5 px-1 transition ${
                   active
@@ -489,6 +528,12 @@ export function AppShell({
       <ProfileSettingsModal
         open={profileOpen}
         onClose={() => setProfileOpen(false)}
+      />
+      <WelcomeTour
+        open={tourOpen && !profileOpen}
+        onClose={closeTour}
+        firstName={user.displayName.split(/\s+/)[0]}
+        audioHints={user.accessibilityPrefs.audioHints}
       />
       <IosInstallModal open={showIosGuide} onClose={() => setShowIosGuide(false)} />
     </div>
