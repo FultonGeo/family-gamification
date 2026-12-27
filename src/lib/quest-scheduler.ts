@@ -1,4 +1,6 @@
 import { withTransaction } from "./db";
+import { normalizeCircleSettings } from "./circle-settings";
+import { ensureCircleSettingsSchema } from "./circle-settings-server";
 import { QUEST_TEMPLATE_SEEDS } from "@/db/seed-prompts";
 
 const MAIN_IDS = QUEST_TEMPLATE_SEEDS.filter((t) => t.quest_type === "main").map((t) => t.id);
@@ -20,13 +22,15 @@ function pickNextTemplateId(pool: string[], usedIds: string[]): string | null {
 }
 
 /**
- * Psychology-backed automatic quest scheduler for a Circle:
- * - 1 Main Quest per week (7-day reflective ritual)
- * - 1 VIP Spotlight Bounty per week (cross-generational anchor)
- * - 1 fresh light Side Quest every other day (48h, max 2 active)
+ * Configurable automatic quest scheduler for a Circle:
+ * Defaults (customizable per Circle in Admin Settings):
+ * - 1 Main Quest active (7-day default)
+ * - 1 VIP Spotlight Bounty active (7-day default)
+ * - Up to 2 Side Quests active (7-day default, new one every 2 days)
  * Uses a transaction-scoped PostgreSQL advisory lock to avoid race duplicates.
  */
 export async function ensureScheduledQuests(circleId: string): Promise<void> {
+  await ensureCircleSettingsSchema();
   await withTransaction(async (client) => {
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`quest-sched:${circleId}`]);
 
@@ -40,6 +44,15 @@ export async function ensureScheduledQuests(circleId: string): Promise<void> {
           AND expires_at < now()`,
       [circleId]
     );
+
+    const cfgRes = await client.query<{ settings: unknown }>(
+      "SELECT settings FROM circles WHERE id = $1 LIMIT 1",
+      [circleId]
+    );
+    const settings = normalizeCircleSettings(cfgRes.rows[0]?.settings);
+    if (!settings.autoScheduleQuests) {
+      return;
+    }
 
     // 2. Inspect current active quests and recent template history
     const activeRes = await client.query<{
@@ -72,7 +85,7 @@ export async function ensureScheduledQuests(circleId: string): Promise<void> {
     if (activeMain.length === 0) {
       const nextMain = pickNextTemplateId(MAIN_IDS, usedIds);
       if (nextMain) {
-        toInsert.push({ templateId: nextMain, durationHours: 168 });
+        toInsert.push({ templateId: nextMain, durationHours: settings.mainQuestDurationDays * 24 });
         usedIds.unshift(nextMain);
       }
     }
@@ -80,20 +93,20 @@ export async function ensureScheduledQuests(circleId: string): Promise<void> {
     if (activeBounty.length === 0) {
       const nextBounty = pickNextTemplateId(BOUNTY_IDS, usedIds);
       if (nextBounty) {
-        toInsert.push({ templateId: nextBounty, durationHours: 168 });
+        toInsert.push({ templateId: nextBounty, durationHours: settings.bountyDurationDays * 24 });
         usedIds.unshift(nextBounty);
       }
     }
 
     const sideCreatedRecently = activeSide.some((r) => {
       const ageMs = Date.now() - new Date(String(r.created_at)).getTime();
-      return ageMs < 48 * 3600 * 1000;
+      return ageMs < settings.sideQuestCadenceDays * 24 * 3600 * 1000;
     });
 
-    if (activeSide.length === 0 || (activeSide.length < 2 && !sideCreatedRecently)) {
+    if (activeSide.length === 0 || (activeSide.length < settings.maxActiveSideQuests && !sideCreatedRecently)) {
       const nextSide = pickNextTemplateId(SIDE_IDS, usedIds);
       if (nextSide) {
-        toInsert.push({ templateId: nextSide, durationHours: 48 });
+        toInsert.push({ templateId: nextSide, durationHours: settings.sideQuestDurationDays * 24 });
       }
     }
 

@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertCircleMember, getCurrentUserFromRequest } from "@/lib/auth";
 import { query } from "@/lib/db";
+import { loadCircleSettings } from "@/lib/circle-settings-server";
 import { applyViewerName, loadViewerRelationshipMap } from "@/lib/relationships-server";
 
 export const dynamic = "force-dynamic";
-
-const WEEKLY_COOP_GOAL_XP = 500;
 
 export async function GET(req: NextRequest) {
   const user = await getCurrentUserFromRequest(req);
@@ -17,7 +16,11 @@ export async function GET(req: NextRequest) {
   const membership = await assertCircleMember(user.id, circleId);
   if (!membership) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-  const relMap = await loadViewerRelationshipMap(circleId, user.id);
+  const [relMap, circleSettings] = await Promise.all([
+    loadViewerRelationshipMap(circleId, user.id),
+    loadCircleSettings(circleId),
+  ]);
+  const weeklyCoopGoalXp = circleSettings.weeklyCoopGoalXp;
 
   const now = new Date();
   const monthLabel = now.toLocaleDateString("en-US", { month: "long", year: "numeric" });
@@ -139,9 +142,9 @@ export async function GET(req: NextRequest) {
     },
     coopGoal: {
       currentXp: weeklyCircleXp,
-      targetXp: WEEKLY_COOP_GOAL_XP,
-      progressPct: Math.min(100, Math.round((weeklyCircleXp / WEEKLY_COOP_GOAL_XP) * 100)),
-      reached: weeklyCircleXp >= WEEKLY_COOP_GOAL_XP,
+      targetXp: weeklyCoopGoalXp,
+      progressPct: Math.min(100, Math.round((weeklyCircleXp / weeklyCoopGoalXp) * 100)),
+      reached: weeklyCircleXp >= weeklyCoopGoalXp,
     },
     weeklyLeaderboard: weeklyBoardRes.rows.map((r) => ({
       userId: String(r.id),

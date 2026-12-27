@@ -143,11 +143,19 @@ const RIVERA_FAMILY: TestPerson[] = [
   },
 ];
 
-async function signInViaMagicLinkUI(page: Page, email: string, inviteToken?: string) {
+async function signInViaMagicLinkUI(
+  page: Page,
+  email: string,
+  inviteToken?: string,
+  displayName?: string
+) {
   const loginPath = inviteToken
     ? `/login?invite=${encodeURIComponent(inviteToken)}`
     : "/login";
   await page.goto(loginPath);
+  if (inviteToken) {
+    await page.fill("input#displayName", displayName || email.split("@")[0]);
+  }
   await page.fill("input#email", email);
   await page.getByRole("button", { name: "Send My Magic Link" }).click();
   const openLink = page.getByRole("link", { name: /Open One-Tap Sign-In Link/i });
@@ -214,6 +222,7 @@ async function onboardFamily(
   expect(existingCircle, `Circle ${circleName} should exist`).toBeTruthy();
   const circleId: string = existingCircle.id;
   const inviteToken: string = existingCircle.inviteToken;
+  const hostUserId: string = (await (await hostCtx.request.get("/api/auth/me")).json()).user.id;
   await updateProfile(hostCtx, host);
 
   contexts[host.key] = hostCtx;
@@ -223,60 +232,53 @@ async function onboardFamily(
   const qRes = await (await hostCtx.request.get(`/api/quests?circleId=${circleId}`)).json();
   expect(qRes.quests.length).toBeGreaterThanOrEqual(3);
 
-  // 2. Onboard Dad & Grandpa using Circles tab Direct One-Tap Sign-In Link UI (VIP Senior Mode!)
+  // 2. Verify Circles tab uses the single unified Invite Flow (no QR, no One-Tap form, no Security Question)
   await hostPage.goto("/circles");
-  for (const vip of family.filter((p) => p.isSeniorVip)) {
-    const vipCtx = await browser.newContext();
-    const vipPage = await vipCtx.newPage();
+  await expect(hostPage.getByText(`Invite Family to ${circleName}`)).toBeVisible();
+  await expect(hostPage.getByRole("button", { name: "Share Invite Link" })).toBeVisible();
+  await expect(hostPage.getByRole("button", { name: "Copy Invite Link" })).toBeVisible();
+  await expect(hostPage.locator('img[alt*="QR"]')).toHaveCount(0);
+  await expect(hostPage.getByText(/Create One-Tap Sign-In Link/i)).toHaveCount(0);
+  await expect(hostPage.getByText(/Optional Family Security Question/i)).toHaveCount(0);
 
-    await hostPage.getByPlaceholder("Name (e.g., Dad / George)").fill(vip.displayName);
-    await hostPage.getByPlaceholder("Email (used as their account ID)").fill(vip.email);
-    await hostPage.getByPlaceholder("Relationship Label (e.g., Sam's Dad)").fill(vip.relationship);
-    const vipCheckbox = hostPage.getByRole("checkbox", {
-      name: /Senior VIP Mode/i,
-    });
-    if (!(await vipCheckbox.isChecked())) {
-      await vipCheckbox.check();
-    }
-
-    const respPromise = hostPage.waitForResponse(
-      (r) => r.url().includes(`/api/circles/${circleId}/direct-link`) && r.request().method() === "POST"
-    );
-    await hostPage.getByRole("button", { name: "Create One-Tap Sign-In Link" }).click();
-    const resp = await respPromise;
-    expect(resp.ok()).toBeTruthy();
-    const data = await resp.json();
-    expect(data.directSignInUrl).toContain("/api/auth/verify?token=");
-
-    // VIP opens their personal one-tap sign-in link in an isolated browser context
-    await vipPage.goto(data.directSignInUrl);
-    await vipPage.waitForURL((url) => !url.pathname.startsWith("/auth/complete") && !url.pathname.startsWith("/login"));
-    await updateProfile(vipCtx, vip);
-    await vipPage.reload();
-
-    // Assert Senior VIP Mode: largeText HTML attribute + Audio Hints Listen button!
-    await expect(vipPage.locator("html")).toHaveAttribute("data-large-text", "true");
-    await expect(vipPage.getByRole("button", { name: /Read helpful tip aloud/i })).toBeVisible();
-    // Free idle SwiftShader WebGL context while keeping BrowserContext/session alive
-    await vipPage.goto("about:blank");
-
-    contexts[vip.key] = vipCtx;
-    pages[vip.key] = vipPage;
-  }
-
-  // 3. Onboard Sister, Cousin & Aunt via Magic Link + Invite Token
-  for (const member of family.filter((p) => !p.isSeniorVip && p.key !== "brother")) {
+  // 3. Onboard all other family members via the unified /join/[token] link + Host Approval
+  for (const member of family.filter((p) => p.key !== "brother")) {
     const ctx = await browser.newContext();
     const pg = await ctx.newPage();
-    await signInViaMagicLinkUI(pg, member.email, inviteToken);
-    await updateProfile(ctx, member);
-    // Update relationship label in circle
-    await ctx.request.patch(`/api/circles/${circleId}/members`, {
-      data: {
-        targetUserId: (await (await ctx.request.get("/api/auth/me")).json()).user.id,
-        relationshipLabel: member.relationship,
-      },
+
+    const joinUrl = `/join/${encodeURIComponent(inviteToken)}?rel=${encodeURIComponent(
+      member.relationship
+    )}&name=${encodeURIComponent(member.displayName)}&by=${encodeURIComponent(hostUserId)}`;
+    await pg.goto(joinUrl);
+
+    // Pre-filled fields & no security question on invite page
+    await expect(pg.locator("input#join-name")).toHaveValue(member.displayName);
+    await expect(pg.locator("select#join-rel")).toHaveValue(member.relationship);
+    await expect(pg.getByText(/Family Verification Question/i)).toHaveCount(0);
+
+    await pg.fill("input#join-email", member.email);
+    await pg.getByRole("button", { name: /Send Sign-In Link/i }).click();
+    const openLink = pg.getByRole("link", { name: /Open Sign-In Link/i });
+    await expect(openLink).toBeVisible();
+    await openLink.click();
+    await pg.waitForURL((url) => !url.pathname.startsWith("/join") && !url.pathname.startsWith("/auth/complete"));
+
+    // Confirm Waiting Room protects Circle data until Host approves
+    await expect(pg.getByText("Waiting for Host Approval")).toBeVisible();
+    const memberMe = await (await ctx.request.get("/api/auth/me")).json();
+    const approveRes = await hostCtx.request.patch(`/api/circles/${circleId}/members`, {
+      data: { userId: memberMe.user.id, action: "approve" },
     });
+    expect(approveRes.ok(), `approve failed for ${member.email}`).toBeTruthy();
+
+    await pg.reload();
+    await updateProfile(ctx, member);
+    if (member.isSeniorVip) {
+      await pg.reload();
+      await expect(pg.locator("html")).toHaveAttribute("data-large-text", "true");
+      await expect(pg.getByRole("button", { name: /Read helpful tip aloud/i })).toBeVisible();
+    }
+
     // Free idle SwiftShader WebGL context while keeping BrowserContext/session alive
     await pg.goto("about:blank");
     contexts[member.key] = ctx;

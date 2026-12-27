@@ -4,6 +4,7 @@ import { query } from "@/lib/db";
 import { geocodeAddress, geocodeCity } from "@/lib/geocode";
 import { fuzzCoordinates } from "@/lib/gamification";
 import { applyViewerName, loadViewerRelationshipMap } from "@/lib/relationships-server";
+import { loadCircleSettings } from "@/lib/circle-settings-server";
 import { ensureScheduledQuests } from "@/lib/quest-scheduler";
 import {
   computeDeterministicQuestCoords,
@@ -24,7 +25,10 @@ export async function GET(req: NextRequest) {
   const membership = await assertCircleMember(user.id, circleId);
   if (!membership) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-  const relMap = await loadViewerRelationshipMap(circleId, user.id);
+  const [relMap, circleSettings] = await Promise.all([
+    loadViewerRelationshipMap(circleId, user.id),
+    loadCircleSettings(circleId),
+  ]);
 
   // Keep fresh weekly & every-other-day missions active on the map
   await ensureScheduledQuests(circleId).catch(() => {});
@@ -83,10 +87,20 @@ export async function GET(req: NextRequest) {
       const lastActive = new Date(String(m.last_active_at));
       const cityLabel = m.city_label ? String(m.city_label) : null;
       const homeAddress = m.home_address ? String(m.home_address) : null;
-      const useExactPin = m.use_exact_pin !== undefined ? Boolean(m.use_exact_pin) : true;
+      const useExactPin = circleSettings.allowExactHomePins
+        ? m.use_exact_pin !== undefined
+          ? Boolean(m.use_exact_pin)
+          : true
+        : false;
       const sharedHomeHostId = m.shared_home_host_id ? String(m.shared_home_host_id) : null;
       let lat = m.lat !== null && m.lat !== undefined ? Number(m.lat) : null;
       let lng = m.lng !== null && m.lng !== undefined ? Number(m.lng) : null;
+
+      if (!circleSettings.allowExactHomePins && lat !== null && lng !== null) {
+        const fuzzed = fuzzCoordinates(lat, lng, String(m.email || m.user_id));
+        lat = fuzzed.lat;
+        lng = fuzzed.lng;
+      }
 
       if (!sharedHomeHostId && (lat === null || lng === null) && homeAddress) {
         const geo = await geocodeAddress(homeAddress);
@@ -131,7 +145,7 @@ export async function GET(req: NextRequest) {
         avatarUrl: m.avatar_url ? String(m.avatar_url) : null,
         avatarConfig: (m.avatar_config as Record<string, string> | null) || null,
         cityLabel,
-        homeAddress,
+        homeAddress: circleSettings.allowExactHomePins ? homeAddress : null,
         useExactPin,
         sharedHomeHostId,
         homeCustomization: (m.home_customization as Record<string, unknown> | null) || null,
@@ -211,50 +225,52 @@ export async function GET(req: NextRequest) {
     .filter((m) => m.lat !== null && m.lng !== null)
     .map((m) => ({ userId: m.userId, lat: m.lat!, lng: m.lng! }));
 
-  const mapQuests: MapQuestMarker[] = questsRes.rows.map((q, idx) => {
-    const meta = (q.metadata || {}) as Record<string, unknown>;
-    const rawLat = Number(meta.mapLat);
-    const rawLng = Number(meta.mapLng);
-    const targetUserId = q.target_user_id ? String(q.target_user_id) : null;
-    const coords =
-      Number.isFinite(rawLat) &&
-      Number.isFinite(rawLng) &&
-      rawLat >= -85 &&
-      rawLat <= 85 &&
-      rawLng >= -180 &&
-      rawLng <= 180
-        ? { lat: rawLat, lng: rawLng }
-        : computeDeterministicQuestCoords(
-            String(q.id),
-            idx,
-            pinnedAnchors,
-            targetUserId
-          );
+  const mapQuests: MapQuestMarker[] = circleSettings.enableMapMissions
+    ? questsRes.rows.map((q, idx) => {
+        const meta = (q.metadata || {}) as Record<string, unknown>;
+        const rawLat = Number(meta.mapLat);
+        const rawLng = Number(meta.mapLng);
+        const targetUserId = q.target_user_id ? String(q.target_user_id) : null;
+        const coords =
+          Number.isFinite(rawLat) &&
+          Number.isFinite(rawLng) &&
+          rawLat >= -85 &&
+          rawLat <= 85 &&
+          rawLng >= -180 &&
+          rawLng <= 180
+            ? { lat: rawLat, lng: rawLng }
+            : computeDeterministicQuestCoords(
+                String(q.id),
+                idx,
+                pinnedAnchors,
+                targetUserId
+              );
 
-    const targetUserName =
-      targetUserId && q.target_user_name
-        ? applyViewerName(relMap, targetUserId, String(q.target_user_name))
-            .displayName
-        : null;
+        const targetUserName =
+          targetUserId && q.target_user_name
+            ? applyViewerName(relMap, targetUserId, String(q.target_user_name))
+                .displayName
+            : null;
 
-    return {
-      id: String(q.id),
-      questType: String(q.quest_type || "side"),
-      gameType: String(q.game_type || "pass_the_story"),
-      title: String(q.title || "Family Mission"),
-      promptText: String(q.prompt_text || ""),
-      xpReward: Number(q.xp_reward || 50),
-      targetUserName,
-      submissionCount: Number(q.submission_count || 0),
-      hasSubmitted: Boolean(q.has_submitted),
-      lat: coords.lat,
-      lng: coords.lng,
-      locationLabel:
-        typeof meta.locationLabel === "string" && meta.locationLabel.trim()
-          ? meta.locationLabel.trim()
-          : null,
-    };
-  });
+        return {
+          id: String(q.id),
+          questType: String(q.quest_type || "side"),
+          gameType: String(q.game_type || "pass_the_story"),
+          title: String(q.title || "Family Mission"),
+          promptText: String(q.prompt_text || ""),
+          xpReward: Number(q.xp_reward || 50),
+          targetUserName,
+          submissionCount: Number(q.submission_count || 0),
+          hasSubmitted: Boolean(q.has_submitted),
+          lat: coords.lat,
+          lng: coords.lng,
+          locationLabel:
+            typeof meta.locationLabel === "string" && meta.locationLabel.trim()
+              ? meta.locationLabel.trim()
+              : null,
+        };
+      })
+    : [];
 
   return NextResponse.json({
     members,

@@ -15,6 +15,7 @@ import {
   Sparkles,
   LogOut,
   HelpCircle,
+  Settings,
 } from "lucide-react";
 import { useApp } from "./AppContext";
 import { IosInstallModal } from "./IosInstallModal";
@@ -396,6 +397,16 @@ export function AppShell({
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">AI</span>
+              </Link>
+            )}
+            {activeCircle && (activeCircle.role === "owner" || activeCircle.role === "admin") && (
+              <Link
+                href="/settings"
+                aria-label="Circle Admin Settings"
+                title="Circle Admin Settings"
+                className="w-10 h-10 rounded-full bg-[#FBF9F5] border border-[#E6DDD0] hover:border-[#C2410C]/50 text-[#5C5550] hover:text-[#C2410C] flex items-center justify-center transition shrink-0"
+              >
+                <Settings className="w-5 h-5" />
               </Link>
             )}
             <Link

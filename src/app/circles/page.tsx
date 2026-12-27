@@ -1,8 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import QRCode from "qrcode";
 import {
   Users,
   Copy,
@@ -16,8 +15,6 @@ import {
   Flame,
   Eye,
   Volume2,
-  Send,
-  Crown,
   HelpCircle,
   Lock,
   Sparkles,
@@ -28,6 +25,7 @@ import {
   UserMinus,
   UserCog,
   Pencil,
+  Settings,
 } from "lucide-react";
 import { useApp } from "@/components/AppContext";
 import { AppShell as Shell } from "@/components/AppShell";
@@ -58,8 +56,9 @@ export default function CirclesProfilePage() {
   } = useApp();
 
   const [members, setMembers] = useState<CircleMember[]>([]);
-  const [qrDataUrl, setQrDataUrl] = useState<string>("");
   const [inviteUrl, setInviteUrl] = useState<string>("");
+  const [inviteRel, setInviteRel] = useState("");
+  const [inviteName, setInviteName] = useState("");
   const [newCircleName, setNewCircleName] = useState("");
   const [creatingCircle, setCreatingCircle] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(false);
@@ -86,17 +85,6 @@ export default function CirclesProfilePage() {
     reached: boolean;
   } | null>(null);
 
-  // Direct one-tap sign-in link generator
-  const [directName, setDirectName] = useState("");
-  const [directEmail, setDirectEmail] = useState("");
-  const [directRel, setDirectRel] = useState("Family Member");
-  const [directVip, setDirectVip] = useState(false);
-  const [generatingDirect, setGeneratingDirect] = useState(false);
-  const [directResult, setDirectResult] = useState<{
-    url: string;
-    message: string;
-    name: string;
-  } | null>(null);
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
 
   // Per-viewer "Who are they to me?" & Host Rename inline editors
@@ -116,12 +104,10 @@ export default function CirclesProfilePage() {
       displayName: string;
       email: string;
       relationshipLabel: string;
-      joinAnswer: string | null;
       joinedAt: string;
     }>
   >([]);
   const [requireApproval, setRequireApproval] = useState(true);
-  const [securityQuestion, setSecurityQuestion] = useState("");
   const [savingSecurity, setSavingSecurity] = useState(false);
   const [groups, setGroups] = useState<CircleGroupItem[]>([]);
   const [newGroupName, setNewGroupName] = useState("");
@@ -142,13 +128,9 @@ export default function CirclesProfilePage() {
       setIsHost(Boolean(data.isHost));
       setPendingMembers(data.pendingMembers || []);
       setRequireApproval(data.circle?.requireApproval !== false);
-      setSecurityQuestion(data.circle?.securityQuestion || "");
       const origin = typeof window !== "undefined" ? window.location.origin : "";
       const url = `${origin}/join/${data.circle.inviteToken}`;
       setInviteUrl(url);
-      QRCode.toDataURL(url, { width: 220, margin: 1 })
-        .then(setQrDataUrl)
-        .catch(() => {});
     }
     if (gRes.ok) {
       const gData = await gRes.json();
@@ -163,7 +145,6 @@ export default function CirclesProfilePage() {
   const saveSecurity = async (opts: {
     rotateInviteToken?: boolean;
     nextRequireApproval?: boolean;
-    nextQuestion?: string | null;
   }) => {
     if (!activeCircle) return;
     setSavingSecurity(true);
@@ -173,21 +154,16 @@ export default function CirclesProfilePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           requireApproval: opts.nextRequireApproval,
-          securityQuestion: opts.nextQuestion,
           rotateInviteToken: opts.rotateInviteToken,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not update security");
       setRequireApproval(Boolean(data.requireApproval));
-      setSecurityQuestion(data.securityQuestion || "");
       if (opts.rotateInviteToken && data.inviteToken) {
         const origin = typeof window !== "undefined" ? window.location.origin : "";
         const url = `${origin}/join/${data.inviteToken}`;
         setInviteUrl(url);
-        QRCode.toDataURL(url, { width: 220, margin: 1 })
-          .then(setQrDataUrl)
-          .catch(() => {});
         showToast("Invite link rotated! Old links no longer work.");
       } else {
         showToast("Circle security settings saved!");
@@ -325,20 +301,32 @@ export default function CirclesProfilePage() {
     loadMembers();
   }, [loadMembers]);
 
+  const personalizedInviteUrl = useMemo(() => {
+    if (!inviteUrl) return "";
+    const qs = new URLSearchParams();
+    if (inviteRel.trim()) qs.set("rel", inviteRel.trim());
+    if (inviteName.trim()) qs.set("name", inviteName.trim());
+    if ((inviteRel.trim() || inviteName.trim()) && user?.id) qs.set("by", user.id);
+    const suffix = qs.toString();
+    return suffix ? `${inviteUrl}?${suffix}` : inviteUrl;
+  }, [inviteUrl, inviteRel, inviteName, user?.id]);
+
   const copyInvite = async () => {
-    if (!inviteUrl) return;
-    await navigator.clipboard.writeText(inviteUrl);
+    if (!personalizedInviteUrl) return;
+    await navigator.clipboard.writeText(personalizedInviteUrl);
     showToast("Invite link copied!");
   };
 
   const shareInvite = async () => {
-    if (!inviteUrl || !activeCircle) return;
+    if (!personalizedInviteUrl || !activeCircle) return;
     if (typeof navigator !== "undefined" && navigator.share) {
       try {
         await navigator.share({
           title: `Join ${activeCircle.name} on Family Quest Hub`,
-          text: `Tap this link to join ${activeCircle.name} on Family Quest Hub:`,
-          url: inviteUrl,
+          text: inviteName.trim()
+            ? `Hi ${inviteName.trim()}! Tap this link to join ${activeCircle.name} on Family Quest Hub:`
+            : `Tap this link to join ${activeCircle.name} on Family Quest Hub:`,
+          url: personalizedInviteUrl,
         });
         return;
       } catch {
@@ -346,66 +334,6 @@ export default function CirclesProfilePage() {
       }
     }
     await copyInvite();
-  };
-
-  const createDirectLink = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeCircle || !directName.trim() || !directEmail.trim()) return;
-    setGeneratingDirect(true);
-    setDirectResult(null);
-    try {
-      const res = await fetch(`/api/circles/${activeCircle.id}/direct-link`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          displayName: directName.trim(),
-          email: directEmail.trim(),
-          relationshipLabel: directRel.trim() || "Family Member",
-          isSeniorVip: directVip,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Could not create link");
-      setDirectResult({
-        url: data.directSignInUrl,
-        message: data.message,
-        name: directName.trim(),
-      });
-      setDirectName("");
-      setDirectEmail("");
-      setDirectRel("");
-      setDirectVip(false);
-      await loadMembers();
-      showToast("Personal one-tap sign-in link ready!");
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : "Could not create link");
-    } finally {
-      setGeneratingDirect(false);
-    }
-  };
-
-  const shareDirectLink = async () => {
-    if (!directResult || !activeCircle) return;
-    if (typeof navigator !== "undefined" && navigator.share) {
-      try {
-        await navigator.share({
-          title: `Your Family Quest Hub Link`,
-          text: `Hi ${directResult.name}! Tap this one-time link to open ${activeCircle.name} (no password needed):`,
-          url: directResult.url,
-        });
-        return;
-      } catch {
-        // Fall back to copy
-      }
-    }
-    await navigator.clipboard.writeText(directResult.url);
-    showToast("One-tap link copied! Paste it into a text message.");
-  };
-
-  const copyDirectLink = async () => {
-    if (!directResult) return;
-    await navigator.clipboard.writeText(directResult.url);
-    showToast("One-tap link copied!");
   };
 
   const createCircle = async (e: React.FormEvent) => {
@@ -520,7 +448,7 @@ export default function CirclesProfilePage() {
   const unlockedBadgeSet = new Set(user?.unlockedBadges || []);
 
   return (
-    <Shell hintText="Invite family with a QR code or one-tap text link, check your Level and Badges, and adjust Large Text or Audio Hints.">
+    <Shell hintText="Invite family with a personalized link, approve newcomers, check your Level and Badges, and adjust Large Text or Audio Hints.">
       <div className="space-y-6">
         {/* High-Contrast Espresso Profile Hero Card (Contrast Bug Fixed!) */}
         {user && levelInfo && (
@@ -592,6 +520,15 @@ export default function CirclesProfilePage() {
                 <HelpCircle className="w-4 h-4 text-[#FCD34D]" />
                 Help &amp; FAQ
               </Link>
+              {isHost && (
+                <Link
+                  href="/settings"
+                  className="min-h-[44px] px-4 rounded-xl bg-[#322C29] border border-[#F59E0B]/60 text-[#FCD34D] text-sm font-extrabold hover:bg-[#3F3834] transition inline-flex items-center gap-1.5"
+                >
+                  <Settings className="w-4 h-4" />
+                  Circle Settings
+                </Link>
+              )}
               {user.isAiOwner && (
                 <Link
                   href="/ai-studio"
@@ -708,21 +645,68 @@ export default function CirclesProfilePage() {
               Monthly Streak Shields automatically protect your Circle&apos;s weekly streak during vacations or quiet weeks.
             </p>
 
-            {/* Invite Link & QR Code */}
-            <div className="rounded-2xl bg-[#FBF9F5] border border-[#E6DDD0] p-4 space-y-3 text-center">
-              <p className="font-extrabold text-sm text-[#231F1D]">
-                Invite Family to {activeCircle.name}
-              </p>
-              {qrDataUrl && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={qrDataUrl}
-                  alt="Circle Invite QR Code"
-                  className="w-40 h-40 mx-auto rounded-xl border border-[#E6DDD0] bg-white p-1"
-                />
+            {/* Single Unified Invite Flow */}
+            <div className="rounded-2xl bg-[#FBF9F5] border border-[#E6DDD0] p-4 space-y-3">
+              <div className="space-y-1">
+                <p className="font-extrabold text-base text-[#231F1D]">
+                  Invite Family to {activeCircle.name}
+                </p>
+                <p className="text-xs text-[#5C5550] leading-relaxed">
+                  {requireApproval
+                    ? "Pick who they are to you (optional), then share or copy the link. They'll enter their name and email, and wait for your approval before entering."
+                    : "Pick who they are to you (optional), then share or copy the link. They'll enter their name and email to join."}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-bold text-[#5C5550] mb-1">
+                    Who are they to you? (optional)
+                  </label>
+                  <select
+                    value={inviteRel}
+                    onChange={(e) => setInviteRel(e.target.value)}
+                    className="w-full rounded-xl border border-[#E6DDD0] bg-white px-3 py-2.5 min-h-[44px] text-sm"
+                  >
+                    <option value="">— Choose relationship (optional) —</option>
+                    {RELATIONSHIP_GROUPS.map((grp) => (
+                      <optgroup key={grp.group} label={grp.group}>
+                        {grp.options.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-[#5C5550] mb-1">
+                    Their name (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={inviteName}
+                    onChange={(e) => setInviteName(e.target.value)}
+                    placeholder="e.g., Dad / George"
+                    className="w-full rounded-xl border border-[#E6DDD0] bg-white px-3 py-2.5 min-h-[44px] text-sm"
+                  />
+                </div>
+              </div>
+
+              {(inviteRel.trim() || inviteName.trim()) && (
+                <p className="text-[11px] font-bold text-[#14532D] bg-[#ECFDF5] border border-[#A7F3D0] rounded-xl px-3 py-2 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#1E6B52] shrink-0" />
+                  <span>
+                    Pre-filled on sign-up:{" "}
+                    {[inviteRel.trim(), inviteName.trim()].filter(Boolean).join(" • ")}
+                  </span>
+                </p>
               )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <button
+                  type="button"
                   onClick={shareInvite}
                   className="tap-target w-full rounded-xl bg-[#C2410C] hover:bg-[#9A3412] text-white font-extrabold py-2.5 flex items-center justify-center gap-2 transition"
                 >
@@ -730,6 +714,7 @@ export default function CirclesProfilePage() {
                   Share Invite Link
                 </button>
                 <button
+                  type="button"
                   onClick={copyInvite}
                   className="tap-target w-full rounded-xl bg-[#231F1D] hover:bg-[#3A3330] text-white font-extrabold py-2.5 flex items-center justify-center gap-2 transition"
                 >
@@ -738,101 +723,6 @@ export default function CirclesProfilePage() {
                 </button>
               </div>
             </div>
-
-            {/* Direct One-Tap Sign-In Link */}
-            <form
-              onSubmit={createDirectLink}
-              className="rounded-2xl bg-[#FFFBEB] border border-[#FCD34D] p-4 space-y-3"
-            >
-              <div>
-                <h3 className="font-extrabold text-base flex items-center gap-1.5 text-[#231F1D]">
-                  <Crown className="w-4 h-4 text-[#B45309]" />
-                  Send Dad / Family Member a One-Tap Sign-In Link
-                </h3>
-                <p className="text-xs text-[#5C5550]">
-                  Creates a personal 24-hour link you can text via iMessage — skips typing an email or password!
-                </p>
-              </div>
-              <input
-                type="text"
-                required
-                value={directName}
-                onChange={(e) => setDirectName(e.target.value)}
-                placeholder="Name (e.g., Dad / George)"
-                className="w-full rounded-xl border border-[#E6DDD0] bg-white px-3 py-2.5"
-              />
-              <input
-                type="email"
-                required
-                value={directEmail}
-                onChange={(e) => setDirectEmail(e.target.value)}
-                placeholder="Email (used as their account ID)"
-                className="w-full rounded-xl border border-[#E6DDD0] bg-white px-3 py-2.5"
-              />
-              <div>
-                <label className="block text-xs font-bold text-[#5C5550] mb-1">
-                  Who are they to you?
-                </label>
-                <select
-                  value={directRel}
-                  onChange={(e) => setDirectRel(e.target.value)}
-                  className="w-full rounded-xl border border-[#E6DDD0] bg-white px-3 py-2.5 min-h-[44px]"
-                >
-                  {RELATIONSHIP_GROUPS.map((grp) => (
-                    <optgroup key={grp.group} label={grp.group}>
-                      {grp.options.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-              </div>
-              <label className="tap-target flex items-center justify-between gap-3 rounded-xl bg-white border border-[#FDE68A] px-3 py-2.5 cursor-pointer">
-                <span className="text-sm font-bold text-[#231F1D]">
-                  Senior VIP Mode (Large Text + Audio Hints)
-                </span>
-                <input
-                  type="checkbox"
-                  checked={directVip}
-                  onChange={(e) => setDirectVip(e.target.checked)}
-                  className="w-5 h-5 accent-[#C2410C]"
-                />
-              </label>
-              <button
-                type="submit"
-                disabled={generatingDirect || !directName.trim() || !directEmail.trim()}
-                className="tap-target w-full rounded-xl bg-[#231F1D] hover:bg-[#3A3330] text-white font-extrabold py-2.5 flex items-center justify-center gap-2 disabled:opacity-50"
-              >
-                <Send className="w-4 h-4" />
-                {generatingDirect ? "Creating Link..." : "Create One-Tap Sign-In Link"}
-              </button>
-
-              {directResult && (
-                <div className="rounded-xl bg-white border border-[#A7F3D0] p-3 space-y-2">
-                  <p className="text-xs font-semibold text-[#14532D]">{directResult.message}</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={shareDirectLink}
-                      className="tap-target w-full rounded-xl bg-[#1E6B52] text-white font-bold py-2 text-sm flex items-center justify-center gap-1.5"
-                    >
-                      <Share2 className="w-4 h-4" />
-                      Share via Text / iMessage
-                    </button>
-                    <button
-                      type="button"
-                      onClick={copyDirectLink}
-                      className="tap-target w-full rounded-xl bg-[#F3EDE2] border border-[#E6DDD0] text-[#231F1D] font-bold py-2 text-sm flex items-center justify-center gap-1.5"
-                    >
-                      <Copy className="w-4 h-4" />
-                      Copy Link
-                    </button>
-                  </div>
-                </div>
-              )}
-            </form>
 
             {/* Members List with Per-Viewer "Who are they to you?" Controls */}
             <div className="space-y-2.5">
@@ -1080,12 +970,6 @@ export default function CirclesProfilePage() {
                         </button>
                       </div>
                     </div>
-                    {pm.joinAnswer && (
-                      <div className="rounded-xl bg-white border border-[#FDE68A] px-3 py-2 text-xs text-[#231F1D]">
-                        <span className="font-bold text-[#78350F]">Security answer: </span>
-                        {pm.joinAnswer}
-                      </div>
-                    )}
                   </div>
                 ))}
               </div>
@@ -1111,43 +995,24 @@ export default function CirclesProfilePage() {
               />
             </label>
 
-            <div className="space-y-2 rounded-2xl bg-[#FBF9F5] border border-[#E6DDD0] p-3.5">
-              <label className="text-xs font-extrabold text-[#231F1D] block">
-                Optional Family Security Question
-              </label>
-              <p className="text-[11px] text-[#5C5550]">
-                Shown on the invite page so you can verify it&apos;s really family (e.g., &ldquo;What was Grandma&apos;s dog named?&rdquo;).
-              </p>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={securityQuestion}
-                  onChange={(e) => setSecurityQuestion(e.target.value)}
-                  placeholder="Leave blank for none"
-                  className="flex-1 rounded-xl border border-[#E6DDD0] bg-white px-3 py-2 text-sm"
-                />
-                <button
-                  type="button"
-                  disabled={savingSecurity}
-                  onClick={() =>
-                    saveSecurity({ nextQuestion: securityQuestion.trim() || null })
-                  }
-                  className="min-h-[40px] px-4 rounded-xl bg-[#231F1D] text-white text-xs font-extrabold hover:bg-[#3A3330] disabled:opacity-50"
-                >
-                  Save
-                </button>
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={savingSecurity}
+                onClick={() => saveSecurity({ rotateInviteToken: true })}
+                className="tap-target w-full rounded-xl bg-white border border-[#E6DDD0] text-[#231F1D] font-bold py-2.5 text-sm flex items-center justify-center gap-2 hover:bg-[#FFF7ED] disabled:opacity-50"
+              >
+                <RotateCw className="w-4 h-4 text-[#C2410C]" />
+                Rotate Invite Link (Invalidate Old Links)
+              </button>
+              <Link
+                href="/settings"
+                className="tap-target w-full rounded-xl bg-[#231F1D] text-[#FCD34D] font-extrabold py-2.5 text-sm flex items-center justify-center gap-2 hover:bg-[#3A3330] transition"
+              >
+                <Settings className="w-4 h-4" />
+                Open Circle Admin Settings
+              </Link>
             </div>
-
-            <button
-              type="button"
-              disabled={savingSecurity}
-              onClick={() => saveSecurity({ rotateInviteToken: true })}
-              className="tap-target w-full rounded-xl bg-white border border-[#E6DDD0] text-[#231F1D] font-bold py-2.5 text-sm flex items-center justify-center gap-2 hover:bg-[#FFF7ED] disabled:opacity-50"
-            >
-              <RotateCw className="w-4 h-4 text-[#C2410C]" />
-              Rotate Invite Link (Invalidate Old Links &amp; QR)
-            </button>
           </section>
         )}
 

@@ -8,11 +8,14 @@ import { useApp } from "@/components/AppContext";
 function LoginForm() {
   const params = useSearchParams();
   const inviteToken = params.get("invite") || undefined;
+  const invitedRel = params.get("rel") || undefined;
+  const invitedName = params.get("name") || "";
+  const invitedBy = params.get("by") || undefined;
   const errParam = params.get("error");
   const { showToast } = useApp();
 
   const [email, setEmail] = useState("");
-  const [displayName, setDisplayName] = useState("");
+  const [displayName, setDisplayName] = useState(invitedName);
   const [sending, setSending] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(
@@ -36,6 +39,12 @@ function LoginForm() {
           email,
           displayName: displayName.trim() || undefined,
           inviteToken,
+          relationshipLabel: invitedRel || undefined,
+          invitedByUserId:
+            invitedBy &&
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(invitedBy)
+              ? invitedBy
+              : undefined,
         }),
       });
       const data = await res.json();

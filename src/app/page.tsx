@@ -11,7 +11,6 @@ import {
   MapPin,
   Crosshair,
   Bell,
-  ExternalLink,
   Send,
   Trophy,
   Users,
@@ -39,6 +38,7 @@ import {
   type MapQuestMarker,
 } from "@/lib/map-quests";
 import { CARD_THEMES, normalizeHomeCustomization, normalizeHouseBlueprint } from "@/lib/home-customizer";
+import { normalizeCircleSettings } from "@/lib/circle-settings";
 import { groupMembersIntoHouseholds } from "@/lib/households";
 import { RELATIONSHIP_GROUPS } from "@/lib/relationships";
 import {
@@ -101,10 +101,12 @@ interface GuestbookEntry {
 
 export default function WorldMapPage() {
   const { user, activeCircle, showToast, refreshSession } = useApp();
+  const circleSettings = normalizeCircleSettings(activeCircle?.settings);
+  const isHost = activeCircle?.role === "owner" || activeCircle?.role === "admin";
   const [members, setMembers] = useState<CircleMember[]>([]);
   const [landmarks, setLandmarks] = useState<LandmarkPin[]>([]);
   const [litCitiesCount, setLitCitiesCount] = useState(0);
-  const [viewMode, setViewMode] = useState<"3d" | "2d">("3d");
+  const [viewMode, setViewMode] = useState<"3d" | "2d">(circleSettings.defaultMapView);
   const [worldMode, setWorldMode] = useState<WorldMode>("explore");
   const [flyTarget, setFlyTarget] = useState<{ lat: number; lng: number; zoom?: number; seq: number } | null>(null);
   const flySeqRef = useRef(0);
@@ -224,7 +226,7 @@ export default function WorldMapPage() {
   const [careTitle, setCareTitle] = useState("");
   const [careAddress, setCareAddress] = useState("");
   const [careNote, setCareNote] = useState("");
-  const [careDays, setCareDays] = useState(7);
+  const [careDays, setCareDays] = useState(circleSettings.defaultCareSpotDays);
   const [careAudience, setCareAudience] = useState<AudienceSelection>({
     scope: "circle",
     targetGroupId: null,
@@ -239,11 +241,27 @@ export default function WorldMapPage() {
   useEffect(() => {
     try {
       const savedMode = window.localStorage.getItem("fqh_map_view");
-      if (savedMode === "2d" || savedMode === "3d") setViewMode(savedMode);
+      if (savedMode === "2d" || savedMode === "3d") {
+        setViewMode(savedMode);
+      } else {
+        setViewMode(circleSettings.defaultMapView);
+      }
     } catch {
-      // ignore
+      setViewMode(circleSettings.defaultMapView);
     }
-  }, []);
+  }, [circleSettings.defaultMapView]);
+
+  useEffect(() => {
+    setCareDays(circleSettings.defaultCareSpotDays);
+  }, [circleSettings.defaultCareSpotDays]);
+
+  useEffect(() => {
+    if (worldMode === "drops" && !circleSettings.enableRealPlaceDrops) {
+      setWorldMode("explore");
+    } else if (worldMode === "georadar" && !circleSettings.enableGeoRadar) {
+      setWorldMode("explore");
+    }
+  }, [worldMode, circleSettings.enableRealPlaceDrops, circleSettings.enableGeoRadar]);
 
   const toggleViewMode = (m: "3d" | "2d") => {
     setViewMode(m);
@@ -936,7 +954,7 @@ export default function WorldMapPage() {
           theme="vice"
           viewMode={viewMode}
           flyTarget={flyTarget}
-          worldDrops={worldMode === "drops" ? drops : []}
+          worldDrops={worldMode === "drops" && circleSettings.enableRealPlaceDrops ? drops : []}
           onSelectDrop={(id) => {
             const d = drops.find((x) => x.id === id);
             if (d) {
@@ -947,13 +965,17 @@ export default function WorldMapPage() {
               flyToLocation(d.lat, d.lng, 15.2);
             }
           }}
-          careSpots={careSpots.map((c) => ({
-            id: c.id,
-            lat: c.lat,
-            lng: c.lng,
-            title: c.title,
-            spotKind: c.spotKind,
-          }))}
+          careSpots={
+            circleSettings.enableCareSpots
+              ? careSpots.map((c) => ({
+                  id: c.id,
+                  lat: c.lat,
+                  lng: c.lng,
+                  title: c.title,
+                  spotKind: c.spotKind,
+                }))
+              : []
+          }
           onSelectCareSpot={async (id) => {
             const cs = careSpots.find((x) => x.id === id);
             if (!cs) return;
@@ -966,15 +988,19 @@ export default function WorldMapPage() {
             const wRes = await fetch(`/api/care-spots/${cs.id}/wishes`, { cache: "no-store" });
             if (wRes.ok) setCareWishes((await wRes.json()).wishes || []);
           }}
-          memorialPins={memorials
-            .filter((m) => m.lat !== null && m.lng !== null)
-            .map((m) => ({
-              id: m.id,
-              lat: m.lat!,
-              lng: m.lng!,
-              fullName: m.fullName,
-              isGlowing: m.remembranceGlow.isGlowing,
-            }))}
+          memorialPins={
+            circleSettings.enableMemorials
+              ? memorials
+                  .filter((m) => m.lat !== null && m.lng !== null)
+                  .map((m) => ({
+                    id: m.id,
+                    lat: m.lat!,
+                    lng: m.lng!,
+                    fullName: m.fullName,
+                    isGlowing: m.remembranceGlow.isGlowing,
+                  }))
+              : []
+          }
           onSelectMemorial={(id) => {
             const m = memorials.find((x) => x.id === id);
             if (m) {
@@ -983,7 +1009,7 @@ export default function WorldMapPage() {
               setMemorialModalOpen(true);
             }
           }}
-          mapQuests={worldMode === "explore" ? mapQuests : []}
+          mapQuests={worldMode === "explore" && circleSettings.enableMapMissions ? mapQuests : []}
           onSelectQuest={(id) => {
             const mq = mapQuests.find((x) => x.id === id);
             if (mq) {
@@ -1035,18 +1061,19 @@ export default function WorldMapPage() {
           }
         />
 
-        {/* Vice 3D Top Compact HUD */}
+        {/* Vice 3D Top Compact HUD (hidden while a House Popup takes focus) */}
+        {!selectedMember && (
         <div className="absolute top-2.5 inset-x-2.5 z-20 flex flex-col gap-1.5 pointer-events-none">
           {/* Row 1: Mode Switcher + 3D/2D + Map Guide */}
           <div className="flex items-center justify-between gap-1.5 pointer-events-auto">
             <div className="flex items-center gap-1 bg-[#1A1430]/92 backdrop-blur-md p-1 rounded-2xl border border-[#F472B6]/45 shadow-lg overflow-x-auto">
               {(
                 [
-                  ["explore", "Map", Home, "Explore family homes, 3D houses & saved Gold Star landmarks"],
-                  ["drops", "Drops", MapPin, "Discover real local parks, museums & family-planted spots"],
-                  ["georadar", "Radar", Crosshair, "Play the US hot/cold scavenger hunt across famous American places"],
+                  ["explore", "Map", Home, "Explore family homes, 3D houses & saved Gold Star landmarks", true],
+                  ["drops", "Drops", MapPin, "Discover real local parks, museums & family-planted spots", circleSettings.enableRealPlaceDrops],
+                  ["georadar", "Radar", Crosshair, "Play the US hot/cold scavenger hunt across famous American places", circleSettings.enableGeoRadar],
                 ] as const
-              ).map(([id, label, Icon, tip]) => (
+              ).filter((item) => item[4]).map(([id, label, Icon, tip]) => (
                 <button
                   key={id}
                   type="button"
@@ -1125,24 +1152,26 @@ export default function WorldMapPage() {
               />
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setFamilyMenuOpen(false);
-                setWorldMode("explore");
-                setMissionsMenuOpen((o) => !o);
-              }}
-              title="View active GTA-style family missions on the map or drop a new one"
-              className="min-h-[36px] px-3 rounded-full bg-[#1A1430]/94 border border-[#F59E0B] text-[#FCD34D] text-[11px] font-extrabold flex items-center gap-1.5 shadow-lg hover:bg-[#2A204A] transition"
-            >
-              <span className="inline-flex w-4 h-4 rounded-full bg-[#F59E0B] text-[#1A1430] items-center justify-center text-[10px] font-black">
-                M
-              </span>
-              Missions ({pendingMissionCount || mapQuests.length})
-              <ChevronDown
-                className={`w-3.5 h-3.5 transition-transform ${missionsMenuOpen ? "rotate-180" : ""}`}
-              />
-            </button>
+            {circleSettings.enableMapMissions && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFamilyMenuOpen(false);
+                  setWorldMode("explore");
+                  setMissionsMenuOpen((o) => !o);
+                }}
+                title="View active GTA-style family missions on the map or drop a new one"
+                className="min-h-[36px] px-3 rounded-full bg-[#1A1430]/94 border border-[#F59E0B] text-[#FCD34D] text-[11px] font-extrabold flex items-center gap-1.5 shadow-lg hover:bg-[#2A204A] transition"
+              >
+                <span className="inline-flex w-4 h-4 rounded-full bg-[#F59E0B] text-[#1A1430] items-center justify-center text-[10px] font-black">
+                  M
+                </span>
+                Missions ({pendingMissionCount || mapQuests.length})
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform ${missionsMenuOpen ? "rotate-180" : ""}`}
+                />
+              </button>
+            )}
 
             <button
               type="button"
@@ -1154,38 +1183,42 @@ export default function WorldMapPage() {
               My Home
             </button>
 
-            <button
-              type="button"
-              title="Add a temporary Care or Gathering pin (hospital, recovery, reunion)"
-              onClick={() => {
-                setCreateCareOpen(true);
-                setFamilyMenuOpen(false);
-                setSelectedMember(null);
-                setSelectedPin(null);
-              }}
-              className="min-h-[36px] px-3 rounded-full bg-[#1E6B52] text-white text-[11px] font-extrabold flex items-center gap-1 shadow border border-[#A7F3D0]"
-            >
-              🏥 Care
-            </button>
+            {circleSettings.enableCareSpots && (
+              <button
+                type="button"
+                title="Add a temporary Care or Gathering pin (hospital, recovery, reunion)"
+                onClick={() => {
+                  setCreateCareOpen(true);
+                  setFamilyMenuOpen(false);
+                  setSelectedMember(null);
+                  setSelectedPin(null);
+                }}
+                className="min-h-[36px] px-3 rounded-full bg-[#1E6B52] text-white text-[11px] font-extrabold flex items-center gap-1 shadow border border-[#A7F3D0]"
+              >
+                🏥 Care
+              </button>
+            )}
 
-            <button
-              type="button"
-              title="View or create a memorial Ofrenda candle altar for loved ones"
-              onClick={() => {
-                setFamilyMenuOpen(false);
-                if (memorials.length > 0) {
-                  setActiveMemorial(memorials[0]);
-                  setMemorialMode("view");
-                } else {
-                  setActiveMemorial(null);
-                  setMemorialMode("create");
-                }
-                setMemorialModalOpen(true);
-              }}
-              className="min-h-[36px] px-3 rounded-full bg-[#451A2B] text-[#FCD34D] text-[11px] font-extrabold flex items-center gap-1 shadow border border-[#F59E0B]/60"
-            >
-              🕯️ Ofrendas {memorials.length > 0 ? `(${memorials.length})` : "+"}
-            </button>
+            {circleSettings.enableMemorials && (
+              <button
+                type="button"
+                title="View or create a memorial Ofrenda candle altar for loved ones"
+                onClick={() => {
+                  setFamilyMenuOpen(false);
+                  if (memorials.length > 0) {
+                    setActiveMemorial(memorials[0]);
+                    setMemorialMode("view");
+                  } else {
+                    setActiveMemorial(null);
+                    setMemorialMode("create");
+                  }
+                  setMemorialModalOpen(true);
+                }}
+                className="min-h-[36px] px-3 rounded-full bg-[#451A2B] text-[#FCD34D] text-[11px] font-extrabold flex items-center gap-1 shadow border border-[#F59E0B]/60"
+              >
+                🕯️ Ofrendas {memorials.length > 0 ? `(${memorials.length})` : "+"}
+              </button>
+            )}
 
             {/* Collapsible Family Directory Dropdown Card */}
             {familyMenuOpen && (
@@ -1247,7 +1280,7 @@ export default function WorldMapPage() {
                           </div>
                         </button>
                         <div className="flex items-center gap-1 shrink-0">
-                          {hasCoords && (
+                          {hasCoords && circleSettings.enableDrone3dView && (
                             <button
                               type="button"
                               title={`Launch 360° Real 3D Drone View of ${m.displayName}'s house`}
@@ -1293,19 +1326,21 @@ export default function WorldMapPage() {
                     Active Map Missions
                   </p>
                   <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMissionsMenuOpen(false);
-                        setSelectedMapQuest(null);
-                        setSelectedMember(null);
-                        setPickedCoords(null);
-                        setDropQuestOpen(true);
-                      }}
-                      className="min-h-[28px] px-2.5 rounded-xl bg-[#F59E0B] text-[#1A1430] text-[10px] font-black"
-                    >
-                      + Drop Mission
-                    </button>
+                    {(circleSettings.allowMembersToCreateQuests || isHost) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMissionsMenuOpen(false);
+                          setSelectedMapQuest(null);
+                          setSelectedMember(null);
+                          setPickedCoords(null);
+                          setDropQuestOpen(true);
+                        }}
+                        className="min-h-[28px] px-2.5 rounded-xl bg-[#F59E0B] text-[#1A1430] text-[10px] font-black"
+                      >
+                        + Drop Mission
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setMissionsMenuOpen(false)}
@@ -1384,6 +1419,7 @@ export default function WorldMapPage() {
             </button>
           )}
         </div>
+        )}
 
         {/* GTA "MISSION PASSED!" Celebration Banner */}
         {missionBanner && (
@@ -2077,11 +2113,20 @@ export default function WorldMapPage() {
           </div>
         )}
 
-        {/* ---------- MYSPACE-MEETS-GTA MEMBER HOME DRAWER ---------- */}
-        {selectedMember && selectedHomeCust && (
-          <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+74px)] z-40 px-3">
+        {/* ---------- MYSPACE-MEETS-GTA MEMBER HOME DRAWER (full backdrop, no map icons underneath) ---------- */}
+        {selectedMember && selectedHomeCust && !droneViewMember && (
+          <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setSelectedMember(null);
+            }}
+            className={`fixed inset-0 z-[55] bg-[#1A1430]/88 backdrop-blur-md flex flex-col items-center justify-end sm:justify-center px-3 pb-[calc(env(safe-area-inset-bottom,0px)+14px)] ${
+              circleSettings.enablePorchMusic && selectedHomeCust.anthemTrack && !homeModalOpen
+                ? "pt-[calc(env(safe-area-inset-top,0px)+96px)]"
+                : "pt-[calc(env(safe-area-inset-top,0px)+14px)]"
+            }`}
+          >
             <div
-              className={`max-w-lg mx-auto rounded-3xl border-2 shadow-2xl p-4 space-y-3 max-h-[68dvh] overflow-y-auto ${selectedCardTheme.shellClass}`}
+              className={`w-full max-w-lg max-h-full overflow-y-auto overscroll-contain rounded-3xl border-2 shadow-2xl p-4 space-y-3 ${selectedCardTheme.shellClass}`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -2233,7 +2278,7 @@ export default function WorldMapPage() {
               )}
 
               <div className="flex flex-wrap gap-1.5">
-                {selectedMember.lat !== null && selectedMember.lng !== null && (
+                {circleSettings.enableDrone3dView && selectedMember.lat !== null && selectedMember.lng !== null && (
                   <button
                     type="button"
                     onClick={() => setDroneViewMember(selectedMember)}
@@ -2251,17 +2296,6 @@ export default function WorldMapPage() {
                   <Bell className="w-4 h-4" />
                   Ring Doorbell (+10)
                 </button>
-                {selectedMember.lat !== null && selectedMember.lng !== null && (
-                  <a
-                    href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${selectedMember.lat},${selectedMember.lng}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[40px] px-3 rounded-xl bg-black/15 text-xs font-bold inline-flex items-center gap-1"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    Street View
-                  </a>
-                )}
                 {selectedMember.userId !== user?.id && !isMemberOfSelectedHouse && (() => {
                   const pendingInvite = outgoingHouseInvites.find(
                     (i) => i.toUserId === selectedMember.userId
@@ -2870,12 +2904,12 @@ export default function WorldMapPage() {
         </div>
       )}
 
-      {musicMember && musicCust?.anthemTrack && !homeModalOpen && (
+      {circleSettings.enablePorchMusic && musicMember && musicCust?.anthemTrack && !homeModalOpen && (
         <div
           className={
             droneViewMember
-              ? "fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom,0px)+148px)] z-[190] max-w-md mx-auto pointer-events-auto"
-              : "fixed inset-x-3 top-[calc(env(safe-area-inset-top,0px)+68px)] z-[55] max-w-md mx-auto pointer-events-auto"
+              ? "fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom,0px)+20px)] z-[190] max-w-md mx-auto pointer-events-auto"
+              : "fixed inset-x-3 top-[calc(env(safe-area-inset-top,0px)+12px)] z-[65] max-w-lg mx-auto pointer-events-auto"
           }
         >
           <PorchMusicPlayer
@@ -2891,15 +2925,7 @@ export default function WorldMapPage() {
       <RealHouse3DViewer
         open={Boolean(droneViewMember)}
         member={droneViewMember}
-        allPinnedMembers={pinnedMembers}
-        onSelectMember={(m) => setDroneViewMember(m)}
         onClose={() => setDroneViewMember(null)}
-        onRingDoorbell={(m) => ringDoorbell(m)}
-        onCustomize={() => {
-          setDroneViewMember(null);
-          setHomeModalOpen(true);
-        }}
-        isOwnHome={Boolean(droneViewMember && droneViewMember.userId === user?.id)}
       />
 
       <MemorialModal

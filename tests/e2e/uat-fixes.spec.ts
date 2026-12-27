@@ -6,11 +6,19 @@ const TINY_PNG = Buffer.from(
   "base64"
 );
 
-async function signInViaMagicLink(page: Page, email: string, inviteToken?: string) {
+async function signInViaMagicLink(
+  page: Page,
+  email: string,
+  inviteToken?: string,
+  displayName?: string
+) {
   const loginPath = inviteToken
     ? `/login?invite=${encodeURIComponent(inviteToken)}`
     : "/login";
   await page.goto(loginPath);
+  if (inviteToken) {
+    await page.fill("input#displayName", displayName || email.split("@")[0]);
+  }
   await page.fill("input#email", email);
   await page.getByRole("button", { name: "Send My Magic Link" }).click();
   const openLink = page.getByRole("link", { name: /Open One-Tap Sign-In Link/i });
@@ -121,8 +129,15 @@ test("UAT Fixes: Map Pins, Once-and-Done Bounty, No Fake Trivia, Avatar, Auto-Qu
     }
     await expect(hostPage.getByText(/You scored \d+ \/ 5!/i)).toBeVisible();
 
-    // 6. Invite sister & verify 2-player async Tic-Tac-Toe turn handoff
-    await signInViaMagicLink(sisPage, sisterEmail, circle.inviteToken);
+    // 6. Invite sister, host approves her, & verify 2-player async Tic-Tac-Toe turn handoff
+    await signInViaMagicLink(sisPage, sisterEmail, circle.inviteToken, "Claire UAT");
+    const sisMe = await (await sisCtx.request.get("/api/auth/me")).json();
+    const approveSis = await hostCtx.request.patch(`/api/circles/${circle.id}/members`, {
+      data: { userId: sisMe.user.id, action: "approve" },
+    });
+    expect(approveSis.ok()).toBeTruthy();
+    await sisPage.reload();
+
     await hostPage.goto("/games");
     await hostPage.getByRole("button", { name: /Tic-Tac-Toe/i }).click();
     await hostPage.locator("select").first().selectOption("open");

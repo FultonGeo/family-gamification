@@ -8,7 +8,7 @@ const joinSchema = z.object({
   inviteToken: z.string().min(3).max(120),
   displayName: z.string().trim().min(1).max(80).optional(),
   relationshipLabel: z.string().min(1).max(80).default("Family Member"),
-  joinAnswer: z.string().max(200).optional(),
+  invitedByUserId: z.string().uuid().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -62,11 +62,10 @@ export async function POST(req: NextRequest) {
 
   const targetStatus = circle.require_approval ? "pending" : "approved";
   await query(
-    `INSERT INTO circle_memberships (circle_id, user_id, relationship_label, role, status, join_answer)
-     VALUES ($1, $2, $3, 'member', $4, $5)
+    `INSERT INTO circle_memberships (circle_id, user_id, relationship_label, role, status)
+     VALUES ($1, $2, $3, 'member', $4)
      ON CONFLICT (circle_id, user_id) DO UPDATE SET
        relationship_label = EXCLUDED.relationship_label,
-       join_answer = COALESCE(EXCLUDED.join_answer, circle_memberships.join_answer),
        status = CASE
          WHEN circle_memberships.status = 'approved' THEN 'approved'
          ELSE EXCLUDED.status
@@ -76,9 +75,33 @@ export async function POST(req: NextRequest) {
       user.id,
       parsed.data.relationshipLabel.trim(),
       targetStatus,
-      parsed.data.joinAnswer?.trim() || null,
     ]
   );
+
+  // Auto-populate the inviter's personal relationship label for the newcomer
+  const inviterId = parsed.data.invitedByUserId;
+  const relLabel = parsed.data.relationshipLabel.trim();
+  if (inviterId && inviterId !== user.id && relLabel && relLabel !== "Family Member") {
+    try {
+      const inviterCheck = await query<{ id: string }>(
+        `SELECT user_id AS id
+           FROM circle_memberships
+          WHERE circle_id = $1 AND user_id = $2 AND COALESCE(status, 'approved') = 'approved'
+          LIMIT 1`,
+        [circle.id, inviterId]
+      );
+      if (inviterCheck.rows[0]) {
+        await query(
+          `INSERT INTO user_relationships (circle_id, viewer_user_id, target_user_id, relationship_type)
+           VALUES ($1, $2, $3, $4)
+           ON CONFLICT (circle_id, viewer_user_id, target_user_id) DO NOTHING`,
+          [circle.id, inviterId, user.id, relLabel]
+        );
+      }
+    } catch {
+      // Optional enhancement — ignore if table unavailable
+    }
+  }
 
   const joinerName = parsed.data.displayName?.trim() || user.displayName;
   if (targetStatus === "pending") {

@@ -28,7 +28,7 @@ export async function GET(
   const circleRes = await query(
     `SELECT id, name, circle_type, invite_token, streak_weeks, streak_shields,
             last_active_week, COALESCE(require_approval, true) AS require_approval,
-            security_question, created_at
+            created_at
        FROM circles WHERE id = $1`,
     [circleId]
   );
@@ -53,13 +53,12 @@ export async function GET(
     displayName: string;
     email: string;
     relationshipLabel: string;
-    joinAnswer: string | null;
     joinedAt: string;
   }> = [];
 
   if (isHost) {
     const pRes = await query(
-      `SELECT u.id AS user_id, u.display_name, u.email, cm.relationship_label, cm.join_answer, cm.joined_at
+      `SELECT u.id AS user_id, u.display_name, u.email, cm.relationship_label, cm.joined_at
          FROM circle_memberships cm
          JOIN users u ON u.id = cm.user_id
         WHERE cm.circle_id = $1 AND cm.status = 'pending'
@@ -71,7 +70,6 @@ export async function GET(
       displayName: String(p.display_name),
       email: String(p.email),
       relationshipLabel: String(p.relationship_label || "Family Member"),
-      joinAnswer: p.join_answer ? String(p.join_answer) : null,
       joinedAt: new Date(String(p.joined_at)).toISOString(),
     }));
   }
@@ -87,7 +85,6 @@ export async function GET(
       streakShields: Number(c.streak_shields || 0),
       lastActiveWeek: c.last_active_week ? String(c.last_active_week) : null,
       requireApproval: Boolean(c.require_approval),
-      securityQuestion: c.security_question ? String(c.security_question) : null,
       createdAt: new Date(String(c.created_at)).toISOString(),
     },
     isHost,
@@ -126,7 +123,6 @@ export async function GET(
 
 const patchSchema = z.object({
   requireApproval: z.boolean().optional(),
-  securityQuestion: z.string().max(200).nullable().optional(),
   rotateInviteToken: z.boolean().optional(),
 });
 
@@ -153,15 +149,12 @@ export async function PATCH(
   const res = await query(
     `UPDATE circles
         SET require_approval = COALESCE($2, require_approval),
-            security_question = CASE WHEN $3::boolean THEN $4 ELSE security_question END,
-            invite_token = COALESCE($5, invite_token)
+            invite_token = COALESCE($3, invite_token)
       WHERE id = $1
-      RETURNING invite_token, require_approval, security_question`,
+      RETURNING invite_token, require_approval`,
     [
       circleId,
       d.requireApproval ?? null,
-      d.securityQuestion !== undefined,
-      d.securityQuestion ? d.securityQuestion.trim() : null,
       newToken,
     ]
   );
@@ -170,6 +163,5 @@ export async function PATCH(
     ok: true,
     inviteToken: String(res.rows[0].invite_token),
     requireApproval: Boolean(res.rows[0].require_approval),
-    securityQuestion: res.rows[0].security_question ? String(res.rows[0].security_question) : null,
   });
 }
