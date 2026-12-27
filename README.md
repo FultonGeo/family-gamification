@@ -10,7 +10,7 @@
   <a href="https://github.com/FultonGeo/family-gamification/actions/workflows/ci.yml"><img src="https://github.com/FultonGeo/family-gamification/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-amber.svg" alt="MIT License" /></a>
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs Welcome" /></a>
-  <a href="https://github.com/FultonGeo/family-gamification/labels/good%20first%20issue"><img src="https://img.shields.io/github/issues/FultonGeo/family-gamification/good%20first%20issue?label=good%20first%20issues&color=7057ff" alt="Good First Issues" /></a>
+  <a href="https://github.com/FultonGeo/family-gamification/labels/good%20first%20issue"><img src="https://img.shields.io/badge/good%20first%20issues-welcome-7057ff" alt="Good First Issues" /></a>
   <a href="https://nextjs.org/"><img src="https://img.shields.io/badge/Next.js-15-black?logo=nextdotjs" alt="Next.js 15" /></a>
   <a href="https://postgis.net/"><img src="https://img.shields.io/badge/PostgreSQL-PostGIS%203.x-336791?logo=postgresql&logoColor=white" alt="PostgreSQL + PostGIS" /></a>
   <a href="docker-compose.yml"><img src="https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white" alt="Docker Ready" /></a>
