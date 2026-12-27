@@ -2,7 +2,7 @@
 
 import React, { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Mail, Sparkles, ArrowRight, Copy } from "lucide-react";
+import { Mail, Sparkles, ArrowRight, Copy, Lock } from "lucide-react";
 import { useApp } from "@/components/AppContext";
 
 function LoginForm() {
@@ -12,6 +12,7 @@ function LoginForm() {
   const { showToast } = useApp();
 
   const [email, setEmail] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const [sending, setSending] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(
@@ -31,7 +32,11 @@ function LoginForm() {
       const res = await fetch("/api/auth/magic-link", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, inviteToken }),
+        body: JSON.stringify({
+          email,
+          displayName: displayName.trim() || undefined,
+          inviteToken,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not send link");
@@ -51,53 +56,79 @@ function LoginForm() {
   };
 
   return (
-    <div className="min-h-dvh bg-[#F5EFE6] text-[#1C1917] flex flex-col justify-center px-5 py-10 safe-pt safe-pb">
+    <div className="min-h-dvh bg-[#FBF9F5] text-[#231F1D] flex flex-col justify-center px-5 py-10 safe-pt safe-pb">
       <div className="w-full max-w-md mx-auto space-y-6">
         <div className="text-center space-y-3">
-          <div className="w-20 h-20 rounded-3xl bg-[#0B1221] text-amber-400 flex items-center justify-center mx-auto shadow-xl border-2 border-amber-400/50">
+          <div className="w-20 h-20 rounded-3xl bg-[#C2410C] text-white flex items-center justify-center mx-auto shadow-lg">
             <Sparkles className="w-10 h-10" />
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight">Family Quest Hub</h1>
-          <p className="text-base text-[#57534E]">
-            A private, calm place for family stories, voice notes, landmarks, and weekly games.
+          <p className="text-base text-[#5C5550]">
+            A private, cozy home for family stories, baby-safe photos, voice notes, landmarks, and daily games.
           </p>
         </div>
 
         <form onSubmit={requestMagicLink} className="fqh-card p-6 space-y-4">
           <div className="space-y-1">
-            <label htmlFor="email" className="block text-base font-bold">
-              Sign in with Email (No Password!)
+            <label htmlFor="email" className="block text-base font-extrabold">
+              {inviteToken ? "You're Invited — Join With Your Email!" : "Returning Family Member?"}
             </label>
-            <p className="text-sm text-[#57534E]">
-              We&apos;ll send a one-tap Magic Link straight to your inbox.
+            <p className="text-sm text-[#5C5550]">
+              {inviteToken
+                ? "Enter your name and email once — we'll remember your email and keep you signed in (no passwords!)."
+                : "Family Quest Hub is invite-only (no passwords!). If you were signed out or cleared cookies, enter the email you joined with to get a fresh one-tap link and stay logged in again. Need an invite? Ask your family host!"}
             </p>
           </div>
-          <input
-            id="email"
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-            className="w-full rounded-2xl border-2 border-[#E4D8C8] bg-white px-4 py-3 min-h-[52px]"
-          />
+          {inviteToken && (
+            <div className="space-y-1">
+              <label htmlFor="displayName" className="block text-sm font-extrabold">
+                Your Name (Required so family sees your real name!)
+              </label>
+              <input
+                id="displayName"
+                type="text"
+                required
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder="e.g., David Fulton"
+                className="w-full rounded-2xl border-2 border-[#E6DDD0] bg-[#FBF9F5] px-4 py-3 min-h-[48px]"
+              />
+              <p className="text-xs font-semibold text-[#92400E] bg-[#FFFBEB] border border-[#FCD34D] rounded-xl px-3 py-1.5">
+                So your family sees your real name instead of your email address!
+              </p>
+            </div>
+          )}
+          <div className="space-y-1">
+            <label htmlFor="email" className="block text-sm font-extrabold">
+              Email Address
+            </label>
+            <input
+              id="email"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              className="w-full rounded-2xl border-2 border-[#E6DDD0] bg-[#FBF9F5] px-4 py-3 min-h-[52px]"
+            />
+          </div>
           <button
             type="submit"
             disabled={sending}
-            className="tap-target w-full min-h-[54px] rounded-2xl bg-[#D97706] hover:bg-[#B45309] text-white font-extrabold text-lg flex items-center justify-center gap-2 transition disabled:opacity-60"
+            className="tap-target w-full min-h-[54px] rounded-2xl bg-[#C2410C] hover:bg-[#9A3412] text-white font-extrabold text-lg flex items-center justify-center gap-2 transition disabled:opacity-60"
           >
             <Mail className="w-5 h-5" />
             {sending ? "Creating link..." : "Send My Magic Link"}
           </button>
 
           {message && (
-            <div className="rounded-2xl bg-amber-50 border border-amber-300 p-3.5 text-sm font-medium space-y-2.5">
+            <div className="rounded-2xl bg-[#FFFBEB] border border-[#FCD34D] p-3.5 text-sm font-medium space-y-2.5 text-[#231F1D]">
               <p>{message}</p>
               {previewUrl && (
                 <div className="space-y-2">
                   <a
                     href={previewUrl}
-                    className="tap-target w-full rounded-xl bg-[#0B1221] text-amber-300 font-bold px-4 py-2.5 flex items-center justify-center gap-2"
+                    className="tap-target w-full rounded-xl bg-[#231F1D] text-white font-extrabold px-4 py-2.5 flex items-center justify-center gap-2"
                   >
                     Open One-Tap Sign-In Link
                     <ArrowRight className="w-4 h-4" />
@@ -105,19 +136,23 @@ function LoginForm() {
                   <button
                     type="button"
                     onClick={copyPreviewLink}
-                    className="tap-target w-full rounded-xl bg-white border border-amber-400 text-[#1C1917] font-bold px-4 py-2.5 flex items-center justify-center gap-2"
+                    className="tap-target w-full rounded-xl bg-white border border-[#E6DDD0] text-[#231F1D] font-bold px-4 py-2.5 flex items-center justify-center gap-2"
                   >
                     <Copy className="w-4 h-4" />
                     Copy Sign-In Link
                   </button>
-                  <p className="text-xs text-[#57534E]">
-                    Tip: Add <code>RESEND_API_KEY</code> or Gmail <code>SMTP_*</code> environment variables on Cloud Run to email Magic Links automatically.
-                  </p>
                 </div>
               )}
             </div>
           )}
         </form>
+
+        <div className="rounded-2xl bg-[#ECFDF5] border border-[#A7F3D0] p-3.5 text-xs font-semibold text-[#14532D] flex items-center gap-2.5">
+          <Lock className="w-4 h-4 text-[#1E6B52] shrink-0" />
+          <span>
+            Invite-only &amp; hidden from search engines. Photos stay inside your private Google Cloud Storage vault — never public, never downloadable.
+          </span>
+        </div>
       </div>
     </div>
   );
@@ -127,8 +162,8 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-dvh flex items-center justify-center bg-[#F5EFE6]">
-          <p className="font-bold">Loading sign-in...</p>
+        <div className="min-h-dvh flex items-center justify-center bg-[#FBF9F5]">
+          <p className="font-bold text-[#231F1D]">Loading sign-in...</p>
         </div>
       }
     >

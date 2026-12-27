@@ -3,17 +3,20 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 
-const PROJECT_ID = process.env.GCP_PROJECT_ID || "family-gamification-518901";
-const REGION = process.env.GCP_REGION || "us-east1";
-const SERVICE = process.env.CLOUD_RUN_SERVICE || "family-quest-hub";
-
 const envPath = path.join(process.cwd(), ".env.local");
 if (!fs.existsSync(envPath)) {
   console.error("Missing .env.local — copy .env.example to .env.local first.");
   process.exit(1);
 }
 
+const DEPLOY_ONLY_KEYS = new Set([
+  "GCP_PROJECT_ID",
+  "GCP_REGION",
+  "CLOUD_RUN_SERVICE",
+]);
+
 const entries = [];
+const fileEnv = {};
 for (const rawLine of fs.readFileSync(envPath, "utf8").split(/\r?\n/)) {
   const line = rawLine.trim();
   if (!line || line.startsWith("#")) continue;
@@ -28,11 +31,26 @@ for (const rawLine of fs.readFileSync(envPath, "utf8").split(/\r?\n/)) {
     val = val.slice(1, -1);
   }
   if (!key || !val) continue;
-  entries.push([key, val]);
+  fileEnv[key] = val;
+  if (!DEPLOY_ONLY_KEYS.has(key)) {
+    entries.push([key, val]);
+  }
+}
+
+const PROJECT_ID = process.env.GCP_PROJECT_ID || fileEnv.GCP_PROJECT_ID;
+const REGION = process.env.GCP_REGION || fileEnv.GCP_REGION || "us-east1";
+const SERVICE =
+  process.env.CLOUD_RUN_SERVICE || fileEnv.CLOUD_RUN_SERVICE || "family-quest-hub";
+
+if (!PROJECT_ID) {
+  console.error(
+    "Missing GCP_PROJECT_ID. Set GCP_PROJECT_ID in your shell or .env.local before running npm run sync:env."
+  );
+  process.exit(1);
 }
 
 if (entries.length === 0) {
-  console.error("No non-empty variables found in .env.local.");
+  console.error("No non-empty runtime variables found in .env.local.");
   process.exit(1);
 }
 
@@ -48,7 +66,7 @@ const tmpFile = path.join(
 try {
   fs.writeFileSync(tmpFile, yamlContent + "\n", "utf8");
   console.log(
-    `Syncing ${entries.length} env var(s) from .env.local to Cloud Run (${SERVICE}, ${REGION})...`
+    `Syncing ${entries.length} env var(s) from .env.local to Cloud Run (${SERVICE}, ${REGION}, project ${PROJECT_ID})...`
   );
   const gcloudCmd = process.platform === "win32" ? "gcloud.cmd" : "gcloud";
   execFileSync(
@@ -63,7 +81,7 @@ try {
       `--env-vars-file=${tmpFile}`,
       "--quiet",
     ],
-    { stdio: "inherit" }
+    { stdio: "inherit", shell: process.platform === "win32" }
   );
   console.log("Done! Cloud Run environment variables updated.");
 } finally {

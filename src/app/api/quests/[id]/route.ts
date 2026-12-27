@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { assertCircleMember, getCurrentUserFromRequest } from "@/lib/auth";
 import { query } from "@/lib/db";
+import { applyViewerName, loadViewerRelationshipMap } from "@/lib/relationships-server";
 
 export const dynamic = "force-dynamic";
 
@@ -38,9 +39,11 @@ export async function GET(
   const membership = await assertCircleMember(user.id, circleId);
   if (!membership) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
+  const relMap = await loadViewerRelationshipMap(circleId, user.id);
+
   const subsRes = await query(
     `SELECT s.id, s.user_id, s.submission_kind, s.payload, s.is_revealed, s.created_at,
-            u.display_name, u.is_senior_vip,
+            u.display_name, u.avatar_url, u.avatar_config, u.is_senior_vip,
             COALESCE(cm.relationship_label, 'Family') AS relationship_label
        FROM quest_submissions s
        JOIN users u ON u.id = s.user_id
@@ -106,7 +109,10 @@ export async function GET(
         submissionId: String(e.id),
         answer: String(p.answer || p.text || ""),
         ...(canRevealSecrets && (hasMyVote || isQuestClosed || entries.length < 2)
-          ? { authorId: String(e.user_id), authorName: String(e.display_name) }
+          ? {
+              authorId: String(e.user_id),
+              authorName: applyViewerName(relMap, String(e.user_id), String(e.display_name)).displayName,
+            }
           : {}),
       };
     });
@@ -123,11 +129,19 @@ export async function GET(
         gameType === "geo_guess" ||
         gameType === "mystery_sound");
 
+    const resolvedSub = applyViewerName(
+      relMap,
+      String(s.user_id),
+      String(s.display_name),
+      String(s.relationship_label)
+    );
     return {
       id: String(s.id),
       userId: String(s.user_id),
-      displayName: String(s.display_name),
-      relationshipLabel: String(s.relationship_label),
+      displayName: resolvedSub.displayName,
+      avatarUrl: s.avatar_url ? String(s.avatar_url) : null,
+      avatarConfig: (s.avatar_config as Record<string, string> | null) || null,
+      relationshipLabel: resolvedSub.relationshipLabel,
       isSeniorVip: Boolean(s.is_senior_vip),
       submissionKind: String(s.submission_kind),
       masked: shouldMask,
@@ -148,7 +162,10 @@ export async function GET(
       promptText: String(q.prompt_text),
       xpReward: Number(q.xp_reward || 50),
       targetUserId: q.target_user_id ? String(q.target_user_id) : null,
-      targetUserName: q.target_user_name ? String(q.target_user_name) : null,
+      targetUserName:
+        q.target_user_id && q.target_user_name
+          ? applyViewerName(relMap, String(q.target_user_id), String(q.target_user_name)).displayName
+          : null,
       metadata: safeMetadata,
       expiresAt: q.expires_at ? new Date(String(q.expires_at)).toISOString() : null,
       status,
@@ -158,7 +175,7 @@ export async function GET(
     anonymizedCards,
     members: membersRes.rows.map((m) => ({
       userId: String(m.user_id),
-      displayName: String(m.display_name),
+      displayName: applyViewerName(relMap, String(m.user_id), String(m.display_name)).displayName,
     })),
     myState: {
       hasMyEntry,

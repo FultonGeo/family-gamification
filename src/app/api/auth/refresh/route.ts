@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
     }
 
     const newSessionToken = generateOpaqueToken(32);
-    const newExpiresAt = new Date(Date.now() + 1000 * 60 * 60 * 24 * 90);
+    const newExpiresAt = new Date(Date.now() + 1000 * 60 * 60 * 24 * 365);
     await query(
       `UPDATE user_sessions
           SET session_token_hash = $2, expires_at = $3, last_seen_at = now()
@@ -45,9 +45,10 @@ export async function POST(req: NextRequest) {
     );
 
     const userRes = await query(
-      `SELECT id, display_name, email, phone, avatar_url, city_label,
+      `SELECT id, display_name, email, phone, avatar_url, avatar_config, city_label,
+              home_address, use_exact_pin, shared_home_host_id, home_customization,
               ST_Y(home_point) AS lat, ST_X(home_point) AS lng,
-              xp, active_title, unlocked_titles, is_senior_vip,
+              xp, daily_streak, active_title, unlocked_titles, is_senior_vip,
               accessibility_prefs, last_active_at
          FROM users
         WHERE id = $1`,

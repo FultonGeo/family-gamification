@@ -3,6 +3,7 @@ import { z } from "zod";
 import { assertCircleMember, getCurrentUserFromRequest } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { awardXp, touchCircleStreak } from "@/lib/gamification";
+import { sendPushToCircle } from "@/lib/push";
 
 const submitSchema = z.object({
   submissionKind: z.enum(["entry", "vote", "guess"]).default("entry"),
@@ -63,6 +64,27 @@ export async function POST(
     }
   }
 
+  // Geo-Guess creator entry (allows auto-launched GG-* seeds to be set up by any member)
+  if (gameType === "geo_guess" && submissionKind === "entry") {
+    const secretLat = Number(payload.lat);
+    const secretLng = Number(payload.lng);
+    if (Number.isFinite(secretLat) && Number.isFinite(secretLng)) {
+      const updatedMeta = {
+        ...meta,
+        secretLat,
+        secretLng,
+        secretLabel: String(payload.secretLabel || payload.locationLabel || "Mystery Spot").trim(),
+        clueText: String(payload.clueText || payload.text || "").trim(),
+        revealStory: String(payload.revealStory || payload.text || "").trim(),
+        authorName: user.displayName,
+      };
+      await query(
+        "UPDATE quests SET metadata = $2::jsonb, target_user_id = $3 WHERE id = $1",
+        [questId, JSON.stringify(updatedMeta), user.id]
+      );
+    }
+  }
+
   // Two Truths author drafting updates quest metadata cleanly
   if (gameType === "two_truths" && submissionKind === "entry") {
     const statements = payload.statements;
@@ -87,6 +109,15 @@ export async function POST(
     const lieIndex = Number(meta.lieIndex);
     payload = { ...payload, isCorrect: guessIndex === lieIndex };
   }
+
+  // Check whether this user already submitted this kind so re-edits don't duplicate XP or Vault posts
+  const existingSubRes = await query<{ id: string }>(
+    `SELECT id FROM quest_submissions
+      WHERE quest_id = $1 AND user_id = $2 AND submission_kind = $3
+      LIMIT 1`,
+    [questId, user.id, submissionKind]
+  );
+  const isUpdate = Boolean(existingSubRes.rows[0]);
 
   await query(
     `INSERT INTO quest_submissions (quest_id, user_id, submission_kind, payload, is_revealed)
@@ -115,7 +146,38 @@ export async function POST(
     const locLabel = payload.locationLabel ? String(payload.locationLabel) : null;
 
     if (text || audioUrl || mediaUrls.length > 0) {
-      if (lat !== null && lng !== null && Number.isFinite(lat) && Number.isFinite(lng)) {
+      const existingPostRes = await query<{ id: string }>(
+        `SELECT id FROM posts_and_stories
+          WHERE quest_id = $1 AND author_id = $2
+          LIMIT 1`,
+        [questId, user.id]
+      );
+      const existingPostId = existingPostRes.rows[0]?.id;
+
+      if (existingPostId) {
+        if (lat !== null && lng !== null && Number.isFinite(lat) && Number.isFinite(lng)) {
+          await query(
+            `UPDATE posts_and_stories
+                SET content_text = $2,
+                    media_urls = $3,
+                    audio_url = $4,
+                    location_point = ST_SetSRID(ST_MakePoint($5,$6),4326),
+                    location_label = $7,
+                    is_pinned_landmark = true
+              WHERE id = $1`,
+            [existingPostId, text || null, mediaUrls, audioUrl, lng, lat, locLabel]
+          );
+        } else {
+          await query(
+            `UPDATE posts_and_stories
+                SET content_text = $2,
+                    media_urls = $3,
+                    audio_url = $4
+              WHERE id = $1`,
+            [existingPostId, text || null, mediaUrls, audioUrl]
+          );
+        }
+      } else if (lat !== null && lng !== null && Number.isFinite(lat) && Number.isFinite(lng)) {
         await query(
           `INSERT INTO posts_and_stories (
              circle_id, author_id, quest_id, title, content_text, media_urls, audio_url,
@@ -152,17 +214,35 @@ export async function POST(
       ? 40
       : Number(q.xp_reward || 50);
 
-  const xp = await awardXp(
-    user.id,
-    circleId,
-    baseXp,
-    `Completed quest turn: ${String(q.title)}`,
-    targetAuthor
-  );
+  const xp = isUpdate
+    ? { awarded: 0, multiplierApplied: false, totalXp: user.xp, newlyUnlockedTitles: [] }
+    : await awardXp(
+        user.id,
+        circleId,
+        baseXp,
+        `Completed quest turn: ${String(q.title)}`,
+        targetAuthor
+      );
   const streak = await touchCircleStreak(circleId);
+
+  if (!isUpdate) {
+    await sendPushToCircle({
+      circleId,
+      excludeUserId: user.id,
+      actorUserId: user.id,
+      actorBaseName: user.displayName,
+      buildPayload: (name) => ({
+        title: `✨ ${name} completed a family quest!`,
+        body: String(q.title),
+        url: "/quests",
+        tag: `fqh-quest-${questId}`,
+      }),
+    });
+  }
 
   return NextResponse.json({
     ok: true,
+    updated: isUpdate,
     payload,
     xp,
     streak,

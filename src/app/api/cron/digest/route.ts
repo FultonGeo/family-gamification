@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { query } from "@/lib/db";
+import { ensureScheduledQuests } from "@/lib/quest-scheduler";
 
 /**
  * Automated fallback digest endpoint for inactive members (>48 hours).
@@ -53,8 +54,20 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  const circlesRes = await query<{ id: string }>("SELECT id FROM circles");
+  let scheduledCircles = 0;
+  for (const c of circlesRes.rows) {
+    try {
+      await ensureScheduledQuests(String(c.id));
+      scheduledCircles += 1;
+    } catch {
+      // continue scheduling other circles
+    }
+  }
+
   return NextResponse.json({
     ok: true,
+    scheduledCircles,
     eligibleInactiveMembers: inactiveRes.rows.length,
     emailsSent: sent.length,
     resendConfigured: Boolean(resendKey),

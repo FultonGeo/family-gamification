@@ -5,11 +5,21 @@ import { AppProvider } from "@/components/AppContext";
 export const metadata: Metadata = {
   title: "Family Quest Hub",
   description:
-    "An invite-only family map, voice vault, and asynchronous mini-game hub built for every generation.",
+    "An invite-only, baby-safe private family hub for stories, voice notes, photos, landmarks, and daily games.",
   manifest: "/manifest.json",
+  robots: {
+    index: false,
+    follow: false,
+    nocache: true,
+    googleBot: {
+      index: false,
+      follow: false,
+      noimageindex: true,
+    },
+  },
   appleWebApp: {
     capable: true,
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
     title: "Family Quest",
   },
   icons: {
@@ -24,7 +34,7 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: "cover",
-  themeColor: "#0B1221",
+  themeColor: "#FBF9F5",
 };
 
 export default function RootLayout({
@@ -36,7 +46,8 @@ export default function RootLayout({
     <html lang="en">
       <head>
         <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="robots" content="noindex, nofollow, noimageindex" />
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
       </head>
       <body className="antialiased">

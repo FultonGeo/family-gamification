@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertCircleMember, getCurrentUserFromRequest } from "@/lib/auth";
-import { pickExtension, saveMediaObject } from "@/lib/storage";
+import { pickExtension, saveAvatarObject, saveMediaObject } from "@/lib/storage";
 
 const MAX_BYTES = 15 * 1024 * 1024; // 15 MB
 
@@ -12,15 +12,18 @@ export async function POST(req: NextRequest) {
 
   try {
     const formData = await req.formData();
+    const scope = String(formData.get("scope") || "").trim();
     const circleId = String(formData.get("circleId") || "").trim();
     const file = formData.get("file");
 
-    if (!circleId) {
-      return NextResponse.json({ error: "circleId is required." }, { status: 400 });
-    }
-    const membership = await assertCircleMember(user.id, circleId);
-    if (!membership) {
-      return NextResponse.json({ error: "Not a member of this Circle." }, { status: 403 });
+    if (scope !== "avatar") {
+      if (!circleId) {
+        return NextResponse.json({ error: "circleId is required." }, { status: 400 });
+      }
+      const membership = await assertCircleMember(user.id, circleId);
+      if (!membership) {
+        return NextResponse.json({ error: "Not a member of this Circle." }, { status: 403 });
+      }
     }
 
     if (!(file instanceof File)) {
@@ -43,7 +46,10 @@ export async function POST(req: NextRequest) {
     }
 
     const arrayBuf = await file.arrayBuffer();
-    const saved = await saveMediaObject(circleId, Buffer.from(arrayBuf), mimeType);
+    const saved =
+      scope === "avatar"
+        ? await saveAvatarObject(user.id, Buffer.from(arrayBuf), mimeType)
+        : await saveMediaObject(circleId, Buffer.from(arrayBuf), mimeType);
     return NextResponse.json({
       ok: true,
       key: saved.key,

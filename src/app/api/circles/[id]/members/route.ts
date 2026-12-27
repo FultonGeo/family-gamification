@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { assertCircleMember, getCurrentUserFromRequest } from "@/lib/auth";
+import { assertCircleHost, getCurrentUserFromRequest } from "@/lib/auth";
 import { query } from "@/lib/db";
+import { sendPushToUsers } from "@/lib/push";
 
-const patchSchema = z.object({
-  targetUserId: z.string().uuid(),
-  relationshipLabel: z.string().min(1).max(80).optional(),
-  role: z.enum(["owner", "vip", "member"]).optional(),
+const patchMemberSchema = z.object({
+  userId: z.string().uuid(),
+  action: z.enum(["approve", "deny", "remove", "rename"]),
+  displayName: z.string().trim().min(1).max(80).optional(),
 });
 
 export async function PATCH(
@@ -17,32 +18,56 @@ export async function PATCH(
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { id: circleId } = await context.params;
-  const membership = await assertCircleMember(user.id, circleId);
-  if (!membership) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!(await assertCircleHost(user.id, circleId))) {
+    return NextResponse.json({ error: "Host permission required." }, { status: 403 });
+  }
 
-  const parsed = patchSchema.safeParse(await req.json());
+  const parsed = patchMemberSchema.safeParse(await req.json());
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid member update." }, { status: 400 });
+    return NextResponse.json({ error: "Invalid member action." }, { status: 400 });
   }
 
-  // Only owners can change other members' roles
-  const canEditRole = membership.role === "owner" || parsed.data.targetUserId === user.id;
-  if (parsed.data.role && !canEditRole) {
-    return NextResponse.json({ error: "Only Circle hosts can change roles." }, { status: 403 });
+  const { userId: targetId, action, displayName } = parsed.data;
+  if (action === "approve") {
+    await query(
+      "UPDATE circle_memberships SET status = 'approved' WHERE circle_id = $1 AND user_id = $2",
+      [circleId, targetId]
+    );
+    await sendPushToUsers({
+      userIds: [targetId],
+      excludeUserId: user.id,
+      buildPayload: () => ({
+        title: "🎉 You're approved for Family Quest Hub!",
+        body: "Welcome to the family Circle! Tap to explore the 3D map.",
+        url: "/",
+        tag: `fqh-approved-${circleId}`,
+      }),
+    });
+    return NextResponse.json({ ok: true, status: "approved" });
   }
 
-  await query(
-    `UPDATE circle_memberships
-        SET relationship_label = COALESCE($3, relationship_label),
-            role = COALESCE($4, role)
-      WHERE circle_id = $1 AND user_id = $2`,
-    [
-      circleId,
-      parsed.data.targetUserId,
-      parsed.data.relationshipLabel ?? null,
-      parsed.data.role ?? null,
-    ]
-  );
+  if (action === "rename") {
+    if (!displayName) {
+      return NextResponse.json({ error: "Please enter a name." }, { status: 400 });
+    }
+    const memberCheck = await query(
+      "SELECT 1 FROM circle_memberships WHERE circle_id = $1 AND user_id = $2 LIMIT 1",
+      [circleId, targetId]
+    );
+    if (!memberCheck.rows[0]) {
+      return NextResponse.json({ error: "Member not found in this Circle." }, { status: 404 });
+    }
+    await query("UPDATE users SET display_name = $2 WHERE id = $1", [targetId, displayName]);
+    return NextResponse.json({ ok: true, displayName });
+  }
 
-  return NextResponse.json({ ok: true });
+  if (targetId === user.id) {
+    return NextResponse.json({ error: "You cannot remove yourself as host." }, { status: 400 });
+  }
+
+  await query("DELETE FROM circle_memberships WHERE circle_id = $1 AND user_id = $2", [
+    circleId,
+    targetId,
+  ]);
+  return NextResponse.json({ ok: true, status: "removed" });
 }

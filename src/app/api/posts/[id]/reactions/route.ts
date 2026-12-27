@@ -3,6 +3,7 @@ import { z } from "zod";
 import { assertCircleMember, getCurrentUserFromRequest } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { awardXp } from "@/lib/gamification";
+import { sendPushToUsers } from "@/lib/push";
 
 const reactSchema = z.object({
   reactionType: z.enum(["heart", "laugh", "hug", "comment"]),
@@ -71,6 +72,28 @@ export async function POST(
     audioReplyUrl ? "Sent a voice reply" : commentText ? "Left a memory reply" : "Sent warmth",
     post.author_id
   );
+
+  if (post.author_id !== user.id) {
+    const reactEmoji =
+      reactionType === "laugh" ? "😂" : reactionType === "hug" ? "🤗" : "❤️";
+    await sendPushToUsers({
+      userIds: [post.author_id],
+      excludeUserId: user.id,
+      circleId: post.circle_id,
+      actorUserId: user.id,
+      actorBaseName: user.displayName,
+      buildPayload: (name) => ({
+        title: audioReplyUrl
+          ? `🎙️ ${name} sent you a voice reply`
+          : commentText
+          ? `💬 ${name} commented on your memory`
+          : `${reactEmoji} ${name} reacted to your memory`,
+        body: commentText?.trim().slice(0, 110) || "Tap to see it in the Vault.",
+        url: "/vault",
+        tag: `fqh-react-${postId}`,
+      }),
+    });
+  }
 
   return NextResponse.json({ ok: true, toggled: "added", xp });
 }

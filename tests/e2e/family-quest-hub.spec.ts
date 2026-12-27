@@ -1,9 +1,10 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import os from "node:os";
 import path from "node:path";
 
 const SCREENSHOT_DIR =
   process.env.E2E_SCREENSHOT_DIR ||
-  "C:\\Users\\codfu\\.gemini\\antigravity\\brain\\0cb1d13f-2de7-4e90-a361-cf7cee41364a\\scratch";
+  path.join(os.tmpdir(), "fqh-e2e-screenshots");
 
 interface TestPerson {
   key: string;
@@ -256,6 +257,8 @@ async function onboardFamily(
     // Assert Senior VIP Mode: largeText HTML attribute + Audio Hints Listen button!
     await expect(vipPage.locator("html")).toHaveAttribute("data-large-text", "true");
     await expect(vipPage.getByRole("button", { name: /Read helpful tip aloud/i })).toBeVisible();
+    // Free idle SwiftShader WebGL context while keeping BrowserContext/session alive
+    await vipPage.goto("about:blank");
 
     contexts[vip.key] = vipCtx;
     pages[vip.key] = vipPage;
@@ -274,6 +277,8 @@ async function onboardFamily(
         relationshipLabel: member.relationship,
       },
     });
+    // Free idle SwiftShader WebGL context while keeping BrowserContext/session alive
+    await pg.goto("about:blank");
     contexts[member.key] = ctx;
     pages[member.key] = pg;
   }
@@ -380,9 +385,9 @@ test("Family Quest Hub Full 12-Account E2E (Fulton & Viramontes Families)", asyn
     await mapPage.waitForTimeout(2000);
     await mapPage.screenshot({ path: path.join(SCREENSHOT_DIR, "e2e-map-arcade.png") });
 
-    // Click Gold Star Landmark marker & confirm Memory Drawer opens
-    await mapPage.getByRole("button", { name: /Gold Star Landmark: Grandpa's Hardware Shop/i }).click();
-    await expect(mapPage.getByText("Swept sawdust on Liberty Ave")).toBeVisible();
+    // Click Gold Star Landmark marker & confirm Memory Drawer opens (use .last() so topmost stacked duplicate is clicked)
+    await mapPage.getByRole("button", { name: /Gold Star Landmark: Grandpa's Hardware Shop/i }).last().click();
+    await expect(mapPage.getByText("Swept sawdust on Liberty Ave").first()).toBeVisible();
     await mapPage.getByRole("button", { name: "Close landmark" }).click();
 
     // Heirloom Parchment screenshot
@@ -416,8 +421,8 @@ test("Family Quest Hub Full 12-Account E2E (Fulton & Viramontes Families)", asyn
     expect(cousinAfter).toBeGreaterThan(cousinBefore);
 
     await fulton.pages.cousin.goto("/vault");
-    await expect(fulton.pages.cousin.getByText(/Warmth from Jordan Fulton/i)).toBeVisible();
-    await expect(fulton.pages.cousin.getByText("Best cherry soda story ever, Grandpa!")).toBeVisible();
+    await expect(fulton.pages.cousin.getByText(/Warmth from Jordan Fulton/i).first()).toBeVisible();
+    await expect(fulton.pages.cousin.getByText("Best cherry soda story ever, Grandpa!").first()).toBeVisible();
     await fulton.pages.cousin.screenshot({ path: path.join(SCREENSHOT_DIR, "e2e-vault.png") });
 
     // 7. Two Truths & A Tall Tale (Curiosity-Gap enforcement!)
@@ -495,7 +500,7 @@ test("Family Quest Hub Full 12-Account E2E (Fulton & Viramontes Families)", asyn
     expect(pubRes.ok()).toBeTruthy();
     await viramontes.pages.brother.goto("/vault");
     await expect(
-      viramontes.pages.brother.getByText(/Memory Book: The Family Time Capsule: Wheels & Rides/i)
+      viramontes.pages.brother.getByText(/Memory Book: The Family Time Capsule: Wheels & Rides/i).first()
     ).toBeVisible();
 
     // 10. Viramontes Geo-Guess with PostGIS ST_Distance reveal

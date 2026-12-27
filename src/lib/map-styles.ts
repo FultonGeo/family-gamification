@@ -1,12 +1,15 @@
 import type { StyleSpecification } from "maplibre-gl";
 
-export type MapTheme = "arcade" | "heirloom" | "night";
+export type MapTheme = "vice";
 
-export const MAP_THEMES: Array<{ id: MapTheme; label: string }> = [
-  { id: "arcade", label: "Arcade" },
-  { id: "heirloom", label: "Heirloom" },
-  { id: "night", label: "Night" },
+export const MAP_THEMES: ReadonlyArray<{ id: "vice"; label: string }> = [
+  { id: "vice", label: "Vice" },
 ];
+
+export function normalizeMapTheme(_t?: string | null): "vice" {
+  void _t;
+  return "vice";
+}
 
 interface ThemePalette {
   ocean: string;
@@ -14,6 +17,7 @@ interface ThemePalette {
   parks: string;
   residential: string;
   building: string;
+  building3d: string;
   waterway: string;
   countryBorder: string;
   stateBorder: string;
@@ -26,80 +30,37 @@ interface ThemePalette {
   waterLabel: string;
 }
 
-const PALETTES: Record<MapTheme, ThemePalette> = {
-  arcade: {
-    ocean: "#060E1F",
-    land: "#122038",
-    parks: "#0B3B2E",
-    residential: "#162742",
-    building: "#1C3152",
-    waterway: "#0A1D3D",
-    countryBorder: "#F59E0B",
-    stateBorder: "#D97706",
-    motorway: "#F59E0B",
-    majorRoad: "#B45309",
-    minorRoad: "#334155",
-    railway: "#475569",
-    labelText: "#FEF3C7",
-    labelHalo: "#060E1F",
-    waterLabel: "#7DD3FC",
-  },
-  heirloom: {
-    ocean: "#8FB4C9",
-    land: "#EFE5D1",
-    parks: "#C7D8B6",
-    residential: "#E8DBC2",
-    building: "#DFCDAE",
-    waterway: "#7BA3BC",
-    countryBorder: "#9A3412",
-    stateBorder: "#B45309",
-    motorway: "#C2410C",
-    majorRoad: "#D97706",
-    minorRoad: "#C6B69C",
-    railway: "#8C7A63",
-    labelText: "#1C1917",
-    labelHalo: "#F5EFE6",
-    waterLabel: "#1E3A5F",
-  },
-  night: {
-    ocean: "#020617",
-    land: "#0F172A",
-    parks: "#0C2D27",
-    residential: "#131D33",
-    building: "#1E293B",
-    waterway: "#0B1E38",
-    countryBorder: "#38BDF8",
-    stateBorder: "#0EA5E9",
-    motorway: "#38BDF8",
-    majorRoad: "#334155",
-    minorRoad: "#1E293B",
-    railway: "#334155",
-    labelText: "#E2E8F0",
-    labelHalo: "#020617",
-    waterLabel: "#7DD3FC",
-  },
+const VICE_PALETTE: ThemePalette = {
+  ocean: "#0C1B33",
+  land: "#1A1430",
+  parks: "#0F5132",
+  residential: "#241B40",
+  building: "#312456",
+  building3d: "#F472B6",
+  waterway: "#0F3D5E",
+  countryBorder: "#F59E0B",
+  stateBorder: "#F472B6",
+  motorway: "#FBBF24",
+  majorRoad: "#EC4899",
+  minorRoad: "#3B2D63",
+  railway: "#64748B",
+  labelText: "#FEF3C7",
+  labelHalo: "#1A1430",
+  waterLabel: "#67E8F9",
 };
 
 let cachedBaseStyle: StyleSpecification | null = null;
 
-function getRasterFallbackStyle(theme: MapTheme): StyleSpecification {
-  const isLight = theme === "heirloom";
-  const tiles = isLight
-    ? [
-        "https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png",
-        "https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png",
-      ]
-    : [
-        "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
-        "https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
-      ];
-
+function getRasterFallbackStyle(): StyleSpecification {
   return {
     version: 8,
     sources: {
       "carto-raster": {
         type: "raster",
-        tiles,
+        tiles: [
+          "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
+          "https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
+        ],
         tileSize: 256,
         attribution: "© OpenStreetMap contributors © CARTO",
       },
@@ -109,17 +70,20 @@ function getRasterFallbackStyle(theme: MapTheme): StyleSpecification {
         id: "carto-raster-layer",
         type: "raster",
         source: "carto-raster",
-        paint: isLight ? { "raster-sepia": 0.25 } as Record<string, unknown> : {},
+        paint: {},
       },
     ],
   } as StyleSpecification;
 }
 
-function applyPalette(base: StyleSpecification, theme: MapTheme): StyleSpecification {
-  const p = PALETTES[theme];
+function applyPalette(
+  base: StyleSpecification,
+  enable3DBuildings: boolean
+): StyleSpecification {
+  const p = VICE_PALETTE;
   const cloned = JSON.parse(JSON.stringify(base)) as StyleSpecification;
 
-  cloned.layers = (cloned.layers || []).map((layer) => {
+  const layers = (cloned.layers || []).map((layer) => {
     const id = layer.id || "";
     const paint: Record<string, unknown> = {
       ...((layer as { paint?: Record<string, unknown> }).paint || {}),
@@ -132,23 +96,25 @@ function applyPalette(base: StyleSpecification, theme: MapTheme): StyleSpecifica
       else if (id.includes("park") || id.includes("wood")) paint["fill-color"] = p.parks;
       else if (id.includes("residential")) paint["fill-color"] = p.residential;
       else if (id.includes("building")) paint["fill-color"] = p.building;
-      else if (id.includes("ice") || id.includes("glacier"))
-        paint["fill-color"] = theme === "heirloom" ? "#F8F3E6" : "#1E293B";
+      else if (id.includes("ice") || id.includes("glacier")) paint["fill-color"] = "#1E293B";
       else if (id.includes("aeroway")) paint["fill-color"] = p.building;
     } else if (layer.type === "line") {
       if (id === "waterway") paint["line-color"] = p.waterway;
       else if (id.startsWith("boundary_country")) {
         paint["line-color"] = p.countryBorder;
-        paint["line-opacity"] = theme === "arcade" ? 0.85 : 0.75;
+        paint["line-opacity"] = 0.85;
       } else if (id.startsWith("boundary_state")) {
         paint["line-color"] = p.stateBorder;
-        paint["line-opacity"] = theme === "arcade" ? 0.55 : 0.5;
+        paint["line-opacity"] = 0.55;
       } else if (id.includes("motorway")) {
         paint["line-color"] = id.includes("casing") ? p.ocean : p.motorway;
-        if (id.includes("subtle")) paint["line-opacity"] = 0.55;
       } else if (id.includes("highway_major")) {
         paint["line-color"] = id.includes("casing") ? p.land : p.majorRoad;
-      } else if (id.includes("highway_minor") || id.includes("highway_path") || id.includes("road_pier")) {
+      } else if (
+        id.includes("highway_minor") ||
+        id.includes("highway_path") ||
+        id.includes("road_pier")
+      ) {
         paint["line-color"] = p.minorRoad;
       } else if (id.includes("railway")) {
         paint["line-color"] = p.railway;
@@ -166,16 +132,74 @@ function applyPalette(base: StyleSpecification, theme: MapTheme): StyleSpecifica
         paint["text-halo-width"] = 1.4;
       }
     } else if (layer.type === "raster" && id === "ne2_shaded") {
-      paint["raster-opacity"] = theme === "heirloom" ? 0.14 : 0.08;
+      paint["raster-opacity"] = 0.08;
     }
 
     return { ...layer, paint } as typeof layer;
   });
 
+  // Add Vice 3D building extrusions — keep low residential boxes subtle so personal 3D houses stand out!
+  if (enable3DBuildings && cloned.sources?.openmaptiles) {
+    const buildIdx = layers.findIndex((l) => l.id === "building");
+    const extrusionLayer = {
+      id: "building-3d",
+      type: "fill-extrusion" as const,
+      source: "openmaptiles",
+      "source-layer": "building",
+      minzoom: 13,
+      paint: {
+        "fill-extrusion-color": [
+          "interpolate",
+          ["linear"],
+          ["coalesce", ["get", "render_height"], 10],
+          0,
+          "#3B2D63",
+          12,
+          "#7E22CE",
+          40,
+          "#EC4899",
+          100,
+          "#F59E0B",
+        ],
+        "fill-extrusion-height": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          13,
+          0,
+          13.6,
+          ["coalesce", ["get", "render_height"], 10],
+        ],
+        "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+        "fill-extrusion-opacity": [
+          "interpolate",
+          ["linear"],
+          ["coalesce", ["get", "render_height"], 10],
+          0,
+          0.34,
+          14,
+          0.38,
+          35,
+          0.78,
+        ],
+      },
+    };
+    if (buildIdx !== -1) {
+      layers.splice(buildIdx + 1, 0, extrusionLayer as (typeof layers)[number]);
+    } else {
+      layers.push(extrusionLayer as (typeof layers)[number]);
+    }
+  }
+
+  cloned.layers = layers;
   return cloned;
 }
 
-export async function getStylizedMapStyle(theme: MapTheme): Promise<StyleSpecification> {
+export async function getStylizedMapStyle(
+  _theme?: MapTheme,
+  enable3DBuildings = true
+): Promise<StyleSpecification> {
+  void _theme;
   try {
     if (!cachedBaseStyle) {
       const res = await fetch("https://tiles.openfreemap.org/styles/dark", {
@@ -184,9 +208,9 @@ export async function getStylizedMapStyle(theme: MapTheme): Promise<StyleSpecifi
       if (!res.ok) throw new Error(`Style HTTP ${res.status}`);
       cachedBaseStyle = (await res.json()) as StyleSpecification;
     }
-    return applyPalette(cachedBaseStyle, theme);
+    return applyPalette(cachedBaseStyle, enable3DBuildings);
   } catch (err) {
     console.warn("OpenFreeMap style fetch failed, using raster fallback:", err);
-    return getRasterFallbackStyle(theme);
+    return getRasterFallbackStyle();
   }
 }

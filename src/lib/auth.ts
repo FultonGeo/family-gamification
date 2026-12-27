@@ -2,10 +2,10 @@ import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { query } from "./db";
-import type { AccessibilityPrefs, UserProfile } from "./types";
+import type { AccessibilityPrefs, AvatarConfig, UserProfile } from "./types";
 
 export const SESSION_COOKIE_NAME = "fqh_session";
-const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 90; // 90 days for low-friction senior access
+const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 365; // 365 days sliding for low-friction access
 
 export function hashToken(raw: string): string {
   const secret = process.env.AUTH_SECRET || "dev-local-secret-change-in-prod";
@@ -24,10 +24,16 @@ export function mapUserRow(row: Record<string, unknown>): UserProfile {
     email: String(row.email),
     phone: row.phone ? String(row.phone) : null,
     avatarUrl: row.avatar_url ? String(row.avatar_url) : null,
+    avatarConfig: (row.avatar_config as AvatarConfig | null) || null,
     cityLabel: row.city_label ? String(row.city_label) : null,
+    homeAddress: row.home_address ? String(row.home_address) : null,
+    useExactPin: row.use_exact_pin !== undefined ? Boolean(row.use_exact_pin) : true,
+    sharedHomeHostId: row.shared_home_host_id ? String(row.shared_home_host_id) : null,
+    homeCustomization: (row.home_customization as UserProfile["homeCustomization"]) || null,
     lat: row.lat !== null && row.lat !== undefined ? Number(row.lat) : null,
     lng: row.lng !== null && row.lng !== undefined ? Number(row.lng) : null,
     xp: Number(row.xp || 0),
+    dailyStreak: Number(row.daily_streak || 0),
     activeTitle: String(row.active_title || "Family Explorer"),
     unlockedTitles: Array.isArray(row.unlocked_titles)
       ? row.unlocked_titles.map(String)
@@ -37,6 +43,9 @@ export function mapUserRow(row: Record<string, unknown>): UserProfile {
       largeText: Boolean(prefs.largeText),
       audioHints: Boolean(prefs.audioHints),
       highContrast: Boolean(prefs.highContrast),
+      pushMuted: Boolean(prefs.pushMuted),
+      pushSnoozedUntil:
+        typeof prefs.pushSnoozedUntil === "string" ? prefs.pushSnoozedUntil : null,
     },
     lastActiveAt: row.last_active_at
       ? new Date(String(row.last_active_at)).toISOString()
@@ -102,10 +111,11 @@ export function clearSessionCookie(res: NextResponse, req?: NextRequest): void {
 async function fetchUserBySessionToken(rawToken: string): Promise<UserProfile | null> {
   const tokenHash = hashToken(rawToken);
   const res = await query(
-    `SELECT u.id, u.display_name, u.email, u.phone, u.avatar_url, u.city_label,
+    `SELECT u.id, u.display_name, u.email, u.phone, u.avatar_url, u.avatar_config, u.city_label,
+            u.home_address, u.use_exact_pin, u.shared_home_host_id, u.home_customization,
             ST_Y(u.home_point) AS lat, ST_X(u.home_point) AS lng,
-            u.xp, u.active_title, u.unlocked_titles, u.is_senior_vip,
-            u.accessibility_prefs, u.last_active_at, s.id AS session_id
+            u.xp, u.daily_streak, u.active_title, u.unlocked_titles, u.is_senior_vip,
+            u.accessibility_prefs, u.last_active_at, s.id AS session_id, s.expires_at AS session_expires_at
        FROM user_sessions s
        JOIN users u ON u.id = s.user_id
       WHERE s.session_token_hash = $1
@@ -117,6 +127,34 @@ async function fetchUserBySessionToken(rawToken: string): Promise<UserProfile | 
   // Touch last_seen_at asynchronously without blocking request
   query("UPDATE user_sessions SET last_seen_at = now() WHERE id = $1", [res.rows[0].session_id]).catch(() => {});
   return mapUserRow(res.rows[0]);
+}
+
+export async function renewSessionIfNeeded(
+  req: NextRequest,
+  res: NextResponse
+): Promise<void> {
+  const rawToken = req.cookies.get(SESSION_COOKIE_NAME)?.value;
+  if (!rawToken) return;
+  try {
+    const tokenHash = hashToken(rawToken);
+    const sRes = await query<{ id: string; expires_at: string }>(
+      "SELECT id, expires_at FROM user_sessions WHERE session_token_hash = $1 AND expires_at > now() LIMIT 1",
+      [tokenHash]
+    );
+    const sess = sRes.rows[0];
+    if (!sess) return;
+    const remainingMs = new Date(sess.expires_at).getTime() - Date.now();
+    if (remainingMs < 180 * 24 * 60 * 60 * 1000) {
+      const nextExpiresAt = new Date(Date.now() + SESSION_MAX_AGE_SECONDS * 1000);
+      await query(
+        "UPDATE user_sessions SET expires_at = $2, last_seen_at = now() WHERE id = $1",
+        [sess.id, nextExpiresAt]
+      );
+      attachSessionCookie(res, rawToken, nextExpiresAt, req);
+    }
+  } catch {
+    // Non-fatal sliding renewal
+  }
 }
 
 export async function getCurrentUserFromRequest(req: NextRequest): Promise<UserProfile | null> {
@@ -140,6 +178,7 @@ export async function assertCircleMember(
     `SELECT role, relationship_label
        FROM circle_memberships
       WHERE user_id = $1 AND circle_id = $2
+        AND COALESCE(status, 'approved') = 'approved'
       LIMIT 1`,
     [userId, circleId]
   );
@@ -148,6 +187,14 @@ export async function assertCircleMember(
     role: res.rows[0].role,
     relationshipLabel: res.rows[0].relationship_label,
   };
+}
+
+export async function assertCircleHost(
+  userId: string,
+  circleId: string
+): Promise<boolean> {
+  const m = await assertCircleMember(userId, circleId);
+  return Boolean(m && (m.role === "owner" || m.role === "admin"));
 }
 
 export function getOriginFromRequest(req: NextRequest): string {

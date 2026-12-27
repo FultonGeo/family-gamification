@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { assertCircleMember, getCurrentUserFromRequest } from "@/lib/auth";
 import { query } from "@/lib/db";
+import { ensureScheduledQuests } from "@/lib/quest-scheduler";
+import { applyViewerName, loadViewerRelationshipMap } from "@/lib/relationships-server";
+import { sendPushToCircle } from "@/lib/push";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +18,13 @@ export async function GET(req: NextRequest) {
   if (!circleId) return NextResponse.json({ error: "circleId required" }, { status: 400 });
   const membership = await assertCircleMember(user.id, circleId);
   if (!membership) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+  const relMap = await loadViewerRelationshipMap(circleId, user.id);
+
+  // Automatically archive expired quests & keep fresh weekly & every-other-day quests scheduled
+  await ensureScheduledQuests(circleId).catch((err) =>
+    console.warn("quest scheduler warning:", err)
+  );
 
   const qRes = await query(
     `SELECT q.id, q.circle_id, q.template_id, q.quest_type, q.game_type, q.title,
@@ -55,7 +65,10 @@ export async function GET(req: NextRequest) {
       promptText: String(r.prompt_text),
       xpReward: Number(r.xp_reward || 50),
       targetUserId: r.target_user_id ? String(r.target_user_id) : null,
-      targetUserName: r.target_user_name ? String(r.target_user_name) : null,
+      targetUserName:
+        r.target_user_id && r.target_user_name
+          ? applyViewerName(relMap, String(r.target_user_id), String(r.target_user_name)).displayName
+          : null,
       metadata: safeMeta,
       expiresAt: r.expires_at ? new Date(String(r.expires_at)).toISOString() : null,
       status: String(r.status),
@@ -166,6 +179,19 @@ export async function POST(req: NextRequest) {
       expiresAt,
     ]
   );
+
+  await sendPushToCircle({
+    circleId: d.circleId,
+    excludeUserId: user.id,
+    actorUserId: user.id,
+    actorBaseName: user.displayName,
+    buildPayload: (name) => ({
+      title: `🎯 ${name} dropped a new family mission!`,
+      body: title.trim(),
+      url: "/",
+      tag: `fqh-new-quest-${res.rows[0].id}`,
+    }),
+  });
 
   return NextResponse.json({ ok: true, questId: res.rows[0].id });
 }

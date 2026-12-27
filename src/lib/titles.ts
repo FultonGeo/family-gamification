@@ -10,6 +10,9 @@ export const TITLE_THRESHOLDS: TitleThreshold[] = [
   { minXp: 1000, title: "Master Storyteller" },
   { minXp: 2000, title: "Family Historian" },
   { minXp: 3500, title: "Vault Legend" },
+  { minXp: 5500, title: "Heritage Guardian" },
+  { minXp: 7500, title: "Circle Legend" },
+  { minXp: 10000, title: "Family Luminary" },
 ];
 
 export function computeTitlesForXp(xp: number): string[] {
@@ -31,5 +34,47 @@ export function nextTitleInfo(xp: number): {
     current,
     next: next ? next.title : null,
     remaining: next ? next.minXp - xp : 0,
+  };
+}
+
+export interface LevelInfo {
+  level: number;
+  currentXpInLevel: number;
+  xpForNextLevel: number;
+  progressPct: number;
+  rankName: string;
+}
+
+/**
+ * Smooth progression curve across Levels 1–50.
+ * Level L -> L+1 requires L * 120 incremental XP so early levels feel joyful
+ * and higher levels stay exciting for long-term family engagement.
+ */
+export function computeLevelInfo(xp: number): LevelInfo {
+  const safeXp = Math.max(0, Math.floor(xp || 0));
+  let level = 1;
+  let remaining = safeXp;
+
+  while (level < 50) {
+    const needed = level * 120;
+    if (remaining < needed) {
+      return {
+        level,
+        currentXpInLevel: remaining,
+        xpForNextLevel: needed,
+        progressPct: Math.min(100, Math.round((remaining / needed) * 100)),
+        rankName: nextTitleInfo(safeXp).current,
+      };
+    }
+    remaining -= needed;
+    level += 1;
+  }
+
+  return {
+    level: 50,
+    currentXpInLevel: remaining,
+    xpForNextLevel: 50 * 120,
+    progressPct: 100,
+    rankName: nextTitleInfo(safeXp).current,
   };
 }

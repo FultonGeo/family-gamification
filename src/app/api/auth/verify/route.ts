@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { query } from "@/lib/db";
+import { looksLikeEmailName } from "@/lib/relationships";
 import {
   attachSessionCookie,
   createSession,
@@ -19,11 +20,12 @@ export async function GET(req: NextRequest) {
     const linkRes = await query<{
       id: string;
       email: string;
+      display_name: string | null;
       invite_token: string | null;
       used_at: string | null;
       expires_at: string;
     }>(
-      `SELECT id, email, invite_token, used_at, expires_at
+      `SELECT id, email, display_name, invite_token, used_at, expires_at
          FROM auth_magic_links
         WHERE token_hash = $1
         LIMIT 1`,
@@ -37,20 +39,32 @@ export async function GET(req: NextRequest) {
 
     await query("UPDATE auth_magic_links SET used_at = now() WHERE id = $1", [link.id]);
 
+    const cleanedInviteName = link.display_name?.trim() || "";
+
     // Find or create user
-    const existing = await query<{ id: string }>(
-      "SELECT id FROM users WHERE email = $1 LIMIT 1",
+    const existing = await query<{ id: string; display_name: string }>(
+      "SELECT id, display_name FROM users WHERE email = $1 LIMIT 1",
       [link.email]
     );
     let userId: string;
     if (existing.rows[0]) {
       userId = existing.rows[0].id;
-      await query("UPDATE users SET last_active_at = now() WHERE id = $1", [userId]);
+      const curName = String(existing.rows[0].display_name || "");
+      if (cleanedInviteName && looksLikeEmailName(curName, link.email)) {
+        await query(
+          "UPDATE users SET display_name = $2, last_active_at = now() WHERE id = $1",
+          [userId, cleanedInviteName]
+        );
+      } else {
+        await query("UPDATE users SET last_active_at = now() WHERE id = $1", [userId]);
+      }
     } else {
-      const displayName = link.email
-        .split("@")[0]
-        .replace(/[._-]+/g, " ")
-        .replace(/\b\w/g, (c) => c.toUpperCase());
+      const displayName =
+        cleanedInviteName ||
+        link.email
+          .split("@")[0]
+          .replace(/[._-]+/g, " ")
+          .replace(/\b\w/g, (c) => c.toUpperCase());
       const created = await query<{ id: string }>(
         `INSERT INTO users (display_name, email)
          VALUES ($1, $2)
@@ -60,20 +74,21 @@ export async function GET(req: NextRequest) {
       userId = created.rows[0].id;
     }
 
-    // Join invited circle if invite token was carried
+    // Join invited circle if invite token was carried (respect Host approval Waiting Room!)
     let joinedCircleId: string | null = null;
     if (link.invite_token) {
-      const circleRes = await query<{ id: string }>(
-        "SELECT id FROM circles WHERE invite_token = $1 LIMIT 1",
+      const circleRes = await query<{ id: string; require_approval: boolean }>(
+        "SELECT id, COALESCE(require_approval, true) AS require_approval FROM circles WHERE invite_token = $1 LIMIT 1",
         [link.invite_token]
       );
       if (circleRes.rows[0]) {
         joinedCircleId = circleRes.rows[0].id;
+        const initialStatus = circleRes.rows[0].require_approval ? "pending" : "approved";
         await query(
-          `INSERT INTO circle_memberships (circle_id, user_id, relationship_label, role)
-           VALUES ($1, $2, 'Family Member', 'member')
+          `INSERT INTO circle_memberships (circle_id, user_id, relationship_label, role, status)
+           VALUES ($1, $2, 'Family Member', 'member', $3)
            ON CONFLICT (circle_id, user_id) DO NOTHING`,
-          [joinedCircleId, userId]
+          [joinedCircleId, userId, initialStatus]
         );
       }
     }

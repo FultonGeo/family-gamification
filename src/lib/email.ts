@@ -42,7 +42,7 @@ export async function sendMagicLinkEmail(opts: {
   if (resendKey) {
     const from =
       process.env.EMAIL_FROM ||
-      "Family Quest Hub <contact@getagenticschema.com>";
+      "Family Quest Hub <onboarding@resend.dev>";
     const sendRes = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {

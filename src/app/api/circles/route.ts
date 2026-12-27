@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUserFromRequest } from "@/lib/auth";
 import { query } from "@/lib/db";
+import { geocodeCity } from "@/lib/geocode";
+import { fuzzCoordinates } from "@/lib/gamification";
 
 export const dynamic = "force-dynamic";
 
@@ -66,18 +68,34 @@ export async function POST(req: NextRequest) {
     }
 
     if (parsed.data.displayName?.trim() || parsed.data.cityLabel?.trim()) {
-      await query(
-        `UPDATE users
-            SET display_name = COALESCE($2, display_name),
-                city_label = COALESCE($3, city_label),
-                last_active_at = now()
-          WHERE id = $1`,
-        [
-          user.id,
-          parsed.data.displayName?.trim() || null,
-          parsed.data.cityLabel?.trim() || null,
-        ]
-      );
+      const cityTrim = parsed.data.cityLabel?.trim() || null;
+      let fuzzed: { lat: number; lng: number } | null = null;
+      if (cityTrim) {
+        const coords = await geocodeCity(cityTrim);
+        if (coords) {
+          fuzzed = fuzzCoordinates(coords.lat, coords.lng, user.email);
+        }
+      }
+      if (fuzzed) {
+        await query(
+          `UPDATE users
+              SET display_name = COALESCE($2, display_name),
+                  city_label = COALESCE($3, city_label),
+                  home_point = ST_SetSRID(ST_MakePoint($4, $5), 4326),
+                  last_active_at = now()
+            WHERE id = $1`,
+          [user.id, parsed.data.displayName?.trim() || null, cityTrim, fuzzed.lng, fuzzed.lat]
+        );
+      } else {
+        await query(
+          `UPDATE users
+              SET display_name = COALESCE($2, display_name),
+                  city_label = COALESCE($3, city_label),
+                  last_active_at = now()
+            WHERE id = $1`,
+          [user.id, parsed.data.displayName?.trim() || null, cityTrim]
+        );
+      }
     }
 
     const inviteToken = `${parsed.data.name

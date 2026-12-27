@@ -76,10 +76,11 @@ export async function POST(
 
     const invitedUserId = upsertedUser.rows[0].id;
     await query(
-      `INSERT INTO circle_memberships (circle_id, user_id, relationship_label, role)
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO circle_memberships (circle_id, user_id, relationship_label, role, status)
+       VALUES ($1, $2, $3, $4, 'approved')
        ON CONFLICT (circle_id, user_id) DO UPDATE SET
          relationship_label = EXCLUDED.relationship_label,
+         status = 'approved',
          role = CASE WHEN $4 = 'vip' THEN 'vip' ELSE circle_memberships.role END`,
       [circleId, invitedUserId, relationshipLabel, isSeniorVip ? "vip" : "member"]
     );

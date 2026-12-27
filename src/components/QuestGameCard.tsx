@@ -12,9 +12,10 @@ import {
   Send,
   X,
 } from "lucide-react";
-import type { QuestListItem } from "@/lib/types";
+import type { AvatarConfig, QuestListItem } from "@/lib/types";
 import { VoiceRecorder } from "./VoiceRecorder";
 import { ImageUploader } from "./ImageUploader";
+import { UserAvatar } from "./UserAvatar";
 import { useApp } from "./AppContext";
 
 const WorldMapCanvas = dynamic(() => import("./WorldMapCanvas"), { ssr: false });
@@ -23,6 +24,8 @@ interface QuestSubmission {
   id: string;
   userId: string;
   displayName: string;
+  avatarUrl?: string | null;
+  avatarConfig?: AvatarConfig | null;
   relationshipLabel: string;
   isSeniorVip: boolean;
   submissionKind: string;
@@ -53,10 +56,12 @@ export function QuestGameModal({
   questId,
   onClose,
   onUpdated,
+  onCompleted,
 }: {
   questId: string;
   onClose: () => void;
   onUpdated: () => void;
+  onCompleted?: (info: { xpAwarded: number; title: string; updated: boolean }) => void;
 }) {
   const { user, activeCircle, showToast, refreshSession } = useApp();
   const [detail, setDetail] = useState<QuestDetailResponse | null>(null);
@@ -75,6 +80,7 @@ export function QuestGameModal({
   const [selectedVote, setSelectedVote] = useState<number | null>(null);
   const [matches, setMatches] = useState<Record<string, string>>({});
   const [showMemoryBook, setShowMemoryBook] = useState(false);
+  const [editingEntry, setEditingEntry] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -109,14 +115,36 @@ export function QuestGameModal({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not submit turn");
-      const bonusNote = data.xp?.multiplierApplied ? " (1.5x Senior Spotlight bonus!)" : "";
-      showToast(`+${data.xp?.awarded || 50} XP earned!${bonusNote}`);
+      const awarded = Number(data.xp?.awarded || 0);
+      if (data.updated) {
+        showToast("Entry updated!");
+      } else {
+        const bonusNote = data.xp?.multiplierApplied ? " (1.5x Senior Spotlight bonus!)" : "";
+        showToast(`+${awarded} XP earned!${bonusNote}`);
+      }
       setText("");
       setAudioUrl(null);
       setPhotoUrl(null);
-      await load();
+      setEditingEntry(false);
       await refreshSession();
       onUpdated();
+      onCompleted?.({
+        xpAwarded: awarded,
+        title: detail?.quest.title || "Family Mission",
+        updated: Boolean(data.updated),
+      });
+
+      // Once-and-done UX: close modal immediately on standard story/bounty/creator submissions
+      const gt = detail?.quest.gameType;
+      const shouldAutoClose =
+        submissionKind === "entry" &&
+        gt !== "who_said_it";
+      if (shouldAutoClose) {
+        onClose();
+        return;
+      }
+
+      await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Submission failed");
     } finally {
@@ -233,7 +261,7 @@ export function QuestGameModal({
                     )}
 
                     {detail.myState.canRevealSecrets && (
-                      <div className="rounded-2xl bg-emerald-50 border border-emerald-300 p-4 space-y-1.5">
+                      <div className="rounded-2xl bg-emerald-50 border border-emerald-300 p-4 space-y-2.5">
                         <div className="flex items-center gap-2 font-extrabold text-emerald-900">
                           <CheckCircle2 className="w-5 h-5" />
                           Family Votes Unlocked!
@@ -246,6 +274,13 @@ export function QuestGameModal({
                               {s.payload?.isCorrect ? "— spotted the bluff! 🎉" : "— got fooled!"}
                             </p>
                           ))}
+                        <button
+                          type="button"
+                          onClick={onClose}
+                          className="tap-target w-full rounded-xl bg-[#047857] text-white font-extrabold py-2.5 mt-1"
+                        >
+                          Done — Back to Quests
+                        </button>
                       </div>
                     )}
                   </>
@@ -365,7 +400,7 @@ export function QuestGameModal({
                         )}
                       </div>
                     ))}
-                    {!detail.myState.hasMyVote && (
+                    {!detail.myState.hasMyVote ? (
                       <button
                         type="button"
                         disabled={submitting}
@@ -373,6 +408,14 @@ export function QuestGameModal({
                         className="tap-target w-full rounded-2xl bg-[#0B1221] text-amber-300 font-extrabold py-3"
                       >
                         Reveal Authors
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={onClose}
+                        className="tap-target w-full rounded-2xl bg-[#047857] text-white font-extrabold py-3"
+                      >
+                        Done — Back to Quests
                       </button>
                     )}
                   </div>
@@ -383,60 +426,123 @@ export function QuestGameModal({
             {/* ---------- GEO-GUESS THE MEMORY ---------- */}
             {gameType === "geo_guess" && (
               <div className="space-y-4">
-                <div className="h-[260px] rounded-2xl overflow-hidden border-2 border-amber-500/40 relative">
-                  <WorldMapCanvas
-                    members={[]}
-                    landmarks={[]}
-                    compact
-                    pickMode={!detail.myState.canRevealSecrets}
-                    pickedCoords={pickedCoords}
-                    onPickCoords={setPickedCoords}
-                    revealCoords={
-                      detail.myState.canRevealSecrets && meta.secretLat !== undefined
-                        ? {
-                            lat: Number(meta.secretLat),
-                            lng: Number(meta.secretLng),
-                            label: String(meta.secretLabel || "Memory Spot"),
-                          }
-                        : null
-                    }
-                  />
-                  {!detail.myState.canRevealSecrets && (
-                    <div className="absolute top-2.5 left-2.5 bg-[#0B1221]/90 text-amber-300 text-xs font-bold px-3 py-1.5 rounded-full border border-amber-400/50">
-                      <MapPin className="inline w-3.5 h-3.5 mr-1" />
-                      Tap anywhere on the map to drop your guess
+                {meta.secretLat === undefined && !meta.clueText && !detail.myState.hasMyEntry ? (
+                  <div className="space-y-3">
+                    <p className="text-sm font-bold text-[#57534E]">
+                      Pick the secret location on the map and write a clue for your family to guess!
+                    </p>
+                    <div className="h-[240px] rounded-2xl overflow-hidden border-2 border-amber-500/40 relative">
+                      <WorldMapCanvas
+                        members={[]}
+                        landmarks={[]}
+                        compact
+                        pickMode
+                        pickedCoords={pickedCoords}
+                        onPickCoords={setPickedCoords}
+                      />
                     </div>
-                  )}
-                </div>
-
-                {!detail.myState.canRevealSecrets ? (
-                  <button
-                    type="button"
-                    disabled={!pickedCoords || submitting}
-                    onClick={() =>
-                      pickedCoords &&
-                      submitTurn("guess", { lat: pickedCoords.lat, lng: pickedCoords.lng })
-                    }
-                    className="tap-target w-full rounded-2xl bg-[#D97706] text-white font-extrabold text-lg py-3 disabled:opacity-50"
-                  >
-                    {pickedCoords
-                      ? `Lock Guess (${pickedCoords.lat}, ${pickedCoords.lng}) & Reveal`
-                      : "Tap the map above to drop your pin"}
-                  </button>
-                ) : (
-                  <div className="rounded-2xl bg-emerald-50 border-2 border-emerald-400 p-4 space-y-2">
-                    <h3 className="text-lg font-extrabold text-emerald-900">
-                      ★ {String(meta.secretLabel || "Revealed Location")}
-                    </h3>
-                    <p className="text-base text-emerald-950">{String(meta.revealStory || "")}</p>
-                    {detail.submissions
-                      .filter((s) => s.submissionKind === "guess")
-                      .map((s) => (
-                        <p key={s.id} className="text-sm font-bold text-emerald-800">
-                          {s.displayName}: {String(s.payload?.distanceMiles ?? "?")} miles away
-                        </p>
-                      ))}
+                    <input
+                      type="text"
+                      value={locationLabel}
+                      onChange={(e) => setLocationLabel(e.target.value)}
+                      placeholder="Location Name (revealed after guesses)"
+                      className="w-full rounded-xl border border-[#E4D8C8] bg-white p-3"
+                    />
+                    <textarea
+                      rows={2}
+                      value={text}
+                      onChange={(e) => setText(e.target.value)}
+                      placeholder="Give a fun clue without naming the spot..."
+                      className="w-full rounded-xl border border-[#E4D8C8] bg-white p-3"
+                    />
+                    <button
+                      type="button"
+                      disabled={submitting || !pickedCoords || !locationLabel.trim()}
+                      onClick={() =>
+                        pickedCoords &&
+                        submitTurn("entry", {
+                          lat: pickedCoords.lat,
+                          lng: pickedCoords.lng,
+                          secretLabel: locationLabel.trim(),
+                          clueText: text.trim(),
+                          revealStory: text.trim(),
+                        })
+                      }
+                      className="tap-target w-full rounded-2xl bg-[#0B1221] text-amber-300 font-extrabold text-lg py-3 disabled:opacity-50"
+                    >
+                      Set Mystery Spot for Family
+                    </button>
                   </div>
+                ) : (
+                  <>
+                    {Boolean(meta.clueText) && (
+                      <p className="text-sm font-bold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3">
+                        Clue: {String(meta.clueText)}
+                      </p>
+                    )}
+                    <div className="h-[260px] rounded-2xl overflow-hidden border-2 border-amber-500/40 relative">
+                      <WorldMapCanvas
+                        members={[]}
+                        landmarks={[]}
+                        compact
+                        pickMode={!detail.myState.canRevealSecrets}
+                        pickedCoords={pickedCoords}
+                        onPickCoords={setPickedCoords}
+                        revealCoords={
+                          detail.myState.canRevealSecrets && meta.secretLat !== undefined
+                            ? {
+                                lat: Number(meta.secretLat),
+                                lng: Number(meta.secretLng),
+                                label: String(meta.secretLabel || "Memory Spot"),
+                              }
+                            : null
+                        }
+                      />
+                      {!detail.myState.canRevealSecrets && (
+                        <div className="absolute top-2.5 left-2.5 bg-[#0B1221]/90 text-amber-300 text-xs font-bold px-3 py-1.5 rounded-full border border-amber-400/50">
+                          <MapPin className="inline w-3.5 h-3.5 mr-1" />
+                          Tap anywhere on the map to drop your guess
+                        </div>
+                      )}
+                    </div>
+
+                    {!detail.myState.canRevealSecrets ? (
+                      <button
+                        type="button"
+                        disabled={!pickedCoords || submitting}
+                        onClick={() =>
+                          pickedCoords &&
+                          submitTurn("guess", { lat: pickedCoords.lat, lng: pickedCoords.lng })
+                        }
+                        className="tap-target w-full rounded-2xl bg-[#D97706] text-white font-extrabold text-lg py-3 disabled:opacity-50"
+                      >
+                        {pickedCoords
+                          ? `Lock Guess (${pickedCoords.lat}, ${pickedCoords.lng}) & Reveal`
+                          : "Tap the map above to drop your pin"}
+                      </button>
+                    ) : (
+                      <div className="rounded-2xl bg-emerald-50 border-2 border-emerald-400 p-4 space-y-2">
+                        <h3 className="text-lg font-extrabold text-emerald-900">
+                          ★ {String(meta.secretLabel || "Revealed Location")}
+                        </h3>
+                        <p className="text-base text-emerald-950">{String(meta.revealStory || "")}</p>
+                        {detail.submissions
+                          .filter((s) => s.submissionKind === "guess")
+                          .map((s) => (
+                            <p key={s.id} className="text-sm font-bold text-emerald-800">
+                              {s.displayName}: {String(s.payload?.distanceMiles ?? "?")} miles away
+                            </p>
+                          ))}
+                        <button
+                          type="button"
+                          onClick={onClose}
+                          className="tap-target w-full rounded-xl bg-[#047857] text-white font-extrabold py-2.5 mt-1"
+                        >
+                          Done — Back to Quests
+                        </button>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             )}
@@ -488,10 +594,19 @@ export function QuestGameModal({
                     ) : (
                       detail.submissions.map((s) => (
                         <div key={s.id} className="rounded-2xl bg-white border border-[#E4D8C8] p-3.5 space-y-2">
-                          <p className="text-sm font-extrabold text-[#1C1917]">
-                            {s.displayName}{" "}
-                            <span className="font-normal text-[#57534E]">• {s.relationshipLabel}</span>
-                          </p>
+                          <div className="flex items-center gap-2">
+                            <UserAvatar
+                              displayName={s.displayName}
+                              avatarUrl={s.avatarUrl}
+                              avatarConfig={s.avatarConfig}
+                              size="xs"
+                              isSeniorVip={s.isSeniorVip}
+                            />
+                            <p className="text-sm font-extrabold text-[#1C1917]">
+                              {s.displayName}{" "}
+                              <span className="font-normal text-[#57534E]">• {s.relationshipLabel}</span>
+                            </p>
+                          </div>
                           {s.masked ? (
                             <p className="fqh-curiosity-blur text-sm">
                               Hidden sound or clue waiting for your guess!
@@ -523,71 +638,118 @@ export function QuestGameModal({
                   </div>
                 )}
 
-                <div className="space-y-3 pt-2 border-t border-[#E4D8C8]">
-                  <h3 className="font-extrabold text-base">
-                    {user?.isSeniorVip ? "Add Your Story (Voice or Typing)" : "Add Your Turn"}
-                  </h3>
-                  <VoiceRecorder
-                    circleId={activeCircle.id}
-                    onUploaded={(url) => setAudioUrl(url)}
-                    label="Record Your Answer"
-                  />
-                  <ImageUploader
-                    circleId={activeCircle.id}
-                    onUploaded={(url) => setPhotoUrl(url)}
-                    label={gameType === "then_vs_now" ? "Upload 'Now' Photo" : "Attach a Photo (Optional)"}
-                  />
-                  <textarea
-                    rows={3}
-                    value={text}
-                    onChange={(e) => setText(e.target.value)}
-                    autoCorrect="on"
-                    placeholder="Type a short note or tap your keyboard microphone to dictate..."
-                    className="w-full rounded-2xl border border-[#E4D8C8] bg-white p-3.5"
-                  />
-                  {gameType === "light_up_map" && (
-                    <div className="space-y-2">
-                      <input
-                        type="text"
-                        value={locationLabel}
-                        onChange={(e) => setLocationLabel(e.target.value)}
-                        placeholder="City or Landmark Name (e.g., Mill Creek Park, OH)"
-                        className="w-full rounded-xl border border-[#E4D8C8] bg-white p-3"
-                      />
-                      <div className="h-[200px] rounded-2xl overflow-hidden border border-amber-400">
-                        <WorldMapCanvas
-                          members={[]}
-                          landmarks={[]}
-                          compact
-                          pickMode
-                          pickedCoords={pickedCoords}
-                          onPickCoords={setPickedCoords}
-                        />
-                      </div>
+                {detail.myState.hasMyEntry && !editingEntry ? (
+                  <div className="rounded-2xl bg-emerald-50 border-2 border-emerald-300 p-4 space-y-3">
+                    <div className="flex items-center gap-2 font-extrabold text-emerald-900">
+                      <CheckCircle2 className="w-5 h-5 shrink-0" />
+                      <span>You&apos;ve completed this quest!</span>
                     </div>
-                  )}
-                  <button
-                    type="button"
-                    disabled={submitting || (!text.trim() && !audioUrl && !photoUrl)}
-                    onClick={() =>
-                      submitTurn(
-                        "entry",
-                        {
-                          text: text.trim(),
-                          ...(audioUrl ? { audioUrl } : {}),
-                          ...(photoUrl ? { photoUrl } : {}),
-                          ...(pickedCoords ? { lat: pickedCoords.lat, lng: pickedCoords.lng } : {}),
-                          ...(locationLabel.trim() ? { locationLabel: locationLabel.trim() } : {}),
-                        },
-                        true
-                      )
-                    }
-                    className="tap-target w-full rounded-2xl bg-[#D97706] hover:bg-[#B45309] text-white font-extrabold text-lg py-3 flex items-center justify-center gap-2 disabled:opacity-50"
-                  >
-                    <Send className="w-5 h-5" />
-                    {submitting ? "Saving..." : "Submit & Share"}
-                  </button>
-                </div>
+                    <p className="text-sm text-emerald-950">
+                      Your story has been saved and shared to The Vault.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={onClose}
+                        className="tap-target flex-1 rounded-xl bg-[#047857] text-white font-extrabold py-2.5 px-4"
+                      >
+                        Done
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const mine = detail.submissions.find((s) => s.userId === user?.id);
+                          setText(String(mine?.payload?.text || ""));
+                          setEditingEntry(true);
+                        }}
+                        className="tap-target rounded-xl bg-white border border-emerald-400 text-emerald-900 font-bold py-2.5 px-4 text-sm"
+                      >
+                        Edit my entry
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3 pt-2 border-t border-[#E4D8C8]">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-extrabold text-base">
+                        {editingEntry
+                          ? "Update Your Entry"
+                          : user?.isSeniorVip
+                          ? "Add Your Story (Voice or Typing)"
+                          : "Add Your Turn"}
+                      </h3>
+                      {editingEntry && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingEntry(false)}
+                          className="text-xs font-bold text-[#57534E] underline"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                    <VoiceRecorder
+                      circleId={activeCircle.id}
+                      onUploaded={(url) => setAudioUrl(url)}
+                      label="Record Your Answer"
+                    />
+                    <ImageUploader
+                      circleId={activeCircle.id}
+                      onUploaded={(url) => setPhotoUrl(url)}
+                      label={gameType === "then_vs_now" ? "Upload 'Now' Photo" : "Attach a Photo (Optional)"}
+                    />
+                    <textarea
+                      rows={3}
+                      value={text}
+                      onChange={(e) => setText(e.target.value)}
+                      autoCorrect="on"
+                      placeholder="Type a short note or tap your keyboard microphone to dictate..."
+                      className="w-full rounded-2xl border border-[#E4D8C8] bg-white p-3.5"
+                    />
+                    {gameType === "light_up_map" && (
+                      <div className="space-y-2">
+                        <input
+                          type="text"
+                          value={locationLabel}
+                          onChange={(e) => setLocationLabel(e.target.value)}
+                          placeholder="City or Landmark Name (e.g., Mill Creek Park, OH)"
+                          className="w-full rounded-xl border border-[#E4D8C8] bg-white p-3"
+                        />
+                        <div className="h-[200px] rounded-2xl overflow-hidden border border-amber-400">
+                          <WorldMapCanvas
+                            members={[]}
+                            landmarks={[]}
+                            compact
+                            pickMode
+                            pickedCoords={pickedCoords}
+                            onPickCoords={setPickedCoords}
+                          />
+                        </div>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      disabled={submitting || (!text.trim() && !audioUrl && !photoUrl)}
+                      onClick={() =>
+                        submitTurn(
+                          "entry",
+                          {
+                            text: text.trim(),
+                            ...(audioUrl ? { audioUrl } : {}),
+                            ...(photoUrl ? { photoUrl } : {}),
+                            ...(pickedCoords ? { lat: pickedCoords.lat, lng: pickedCoords.lng } : {}),
+                            ...(locationLabel.trim() ? { locationLabel: locationLabel.trim() } : {}),
+                          },
+                          true
+                        )
+                      }
+                      className="tap-target w-full rounded-2xl bg-[#D97706] hover:bg-[#B45309] text-white font-extrabold text-lg py-3 flex items-center justify-center gap-2 disabled:opacity-50"
+                    >
+                      <Send className="w-5 h-5" />
+                      {submitting ? "Saving..." : editingEntry ? "Save Updated Entry" : "Submit & Share"}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 

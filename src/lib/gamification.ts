@@ -1,4 +1,5 @@
 import { query } from "./db";
+import { evaluateAndGrantBadges } from "./badges";
 import { computeTitlesForXp, nextTitleInfo, TITLE_THRESHOLDS, type TitleThreshold } from "./titles";
 
 export { computeTitlesForXp, nextTitleInfo, TITLE_THRESHOLDS };
@@ -9,11 +10,29 @@ export interface AwardXpResult {
   multiplierApplied: boolean;
   totalXp: number;
   newlyUnlockedTitles: string[];
+  dailyBonusAwarded: number;
+  dailyStreak: number;
+  newlyUnlockedBadges: string[];
+}
+
+function utcDateKey(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function daysBetweenUtc(prevDate: string | null, currDate: string): number {
+  if (!prevDate) return 999;
+  const p = new Date(`${prevDate}T00:00:00Z`).getTime();
+  const c = new Date(`${currDate}T00:00:00Z`).getTime();
+  if (!Number.isFinite(p) || !Number.isFinite(c)) return 999;
+  return Math.round((c - p) / 86400000);
 }
 
 /**
- * Awards XP to a user. Applies a 1.5x Cross-Generational Bonus when encouraging
- * or replying to a Senior / VIP family member.
+ * Awards XP to a user:
+ * - Applies a 1.5x Cross-Generational Bonus when encouraging/replying to a Senior VIP.
+ * - Awards a gentle +25 Daily Spark Bonus on a user's first action each UTC day,
+ *   with a forgiving 2-day grace window so busy days don't crush streaks!
+ * - Evaluates collectible trophy badges idempotently.
  */
 export async function awardXp(
   userId: string,
@@ -33,14 +52,35 @@ export async function awardXp(
     }
   }
 
-  const awarded = multiplierApplied ? Math.round(baseXp * 1.5) : baseXp;
+  // Check forgiving Daily Spark bonus (first XP event of the UTC day)
+  const today = utcDateKey(new Date());
+  const streakCheck = await query<{ daily_streak: number; last_daily_date: string | null }>(
+    "SELECT daily_streak, last_daily_date FROM users WHERE id = $1",
+    [userId]
+  );
+  const currentStreak = Number(streakCheck.rows[0]?.daily_streak || 0);
+  const lastDaily = streakCheck.rows[0]?.last_daily_date || null;
+
+  let dailyBonusAwarded = 0;
+  let nextStreak = currentStreak;
+  if (lastDaily !== today) {
+    const gap = daysBetweenUtc(lastDaily, today);
+    nextStreak = gap <= 2 ? Math.max(1, currentStreak + 1) : 1;
+    dailyBonusAwarded = 25;
+  }
+
+  const actionXp = multiplierApplied ? Math.round(baseXp * 1.5) : baseXp;
+  const awarded = actionXp + dailyBonusAwarded;
+
   const userRes = await query<{ xp: number; unlocked_titles: string[] }>(
     `UPDATE users
        SET xp = xp + $2,
+           daily_streak = $3,
+           last_daily_date = $4,
            last_active_at = now()
      WHERE id = $1
      RETURNING xp, unlocked_titles`,
-    [userId, awarded]
+    [userId, awarded, nextStreak, today]
   );
 
   const row = userRes.rows[0];
@@ -63,11 +103,27 @@ export async function awardXp(
       userId,
       circleId,
       awarded,
-      multiplierApplied ? `${reason} (1.5x Senior Spotlight bonus)` : reason,
+      [
+        reason,
+        multiplierApplied ? "(1.5x Senior Spotlight bonus)" : "",
+        dailyBonusAwarded ? "(+25 Daily Spark)" : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
     ]
   );
 
-  return { awarded, multiplierApplied, totalXp, newlyUnlockedTitles };
+  const newlyUnlockedBadges = await evaluateAndGrantBadges(userId);
+
+  return {
+    awarded,
+    multiplierApplied,
+    totalXp,
+    newlyUnlockedTitles,
+    dailyBonusAwarded,
+    dailyStreak: nextStreak,
+    newlyUnlockedBadges,
+  };
 }
 
 function getIsoWeekKey(date: Date): string {

@@ -63,17 +63,12 @@ export function pickExtension(mimeType: string): string | null {
   return MIME_TO_EXT[base] || null;
 }
 
-export async function saveMediaObject(
-  circleId: string,
+async function persistBuffer(
+  key: string,
   buffer: Buffer,
   contentType: string
 ): Promise<{ key: string; url: string }> {
-  const ext = pickExtension(contentType);
-  if (!ext) {
-    throw new Error(`Unsupported media type: ${contentType}`);
-  }
   const normalizedMime = contentType.split(";")[0].trim().toLowerCase();
-  const key = `circles/${circleId}/${crypto.randomUUID()}.${ext}`;
 
   if (getStorageMode() === "gcs" && process.env.GCS_BUCKET) {
     try {
@@ -102,6 +97,32 @@ export async function saveMediaObject(
   return { key, url: `/api/media/${key}` };
 }
 
+export async function saveMediaObject(
+  circleId: string,
+  buffer: Buffer,
+  contentType: string
+): Promise<{ key: string; url: string }> {
+  const ext = pickExtension(contentType);
+  if (!ext) {
+    throw new Error(`Unsupported media type: ${contentType}`);
+  }
+  const key = `circles/${circleId}/${crypto.randomUUID()}.${ext}`;
+  return persistBuffer(key, buffer, contentType);
+}
+
+export async function saveAvatarObject(
+  userId: string,
+  buffer: Buffer,
+  contentType: string
+): Promise<{ key: string; url: string }> {
+  const ext = pickExtension(contentType);
+  if (!ext) {
+    throw new Error(`Unsupported avatar type: ${contentType}`);
+  }
+  const key = `avatars/${userId}/${crypto.randomUUID()}.${ext}`;
+  return persistBuffer(key, buffer, contentType);
+}
+
 export interface MediaReadResult {
   buffer: Buffer;
   contentType: string;
@@ -110,7 +131,12 @@ export interface MediaReadResult {
 
 export async function readMediaObject(key: string): Promise<MediaReadResult | null> {
   // Prevent path traversal
-  if (!key || key.includes("..") || key.startsWith("/") || !key.startsWith("circles/")) {
+  if (
+    !key ||
+    key.includes("..") ||
+    key.startsWith("/") ||
+    (!key.startsWith("circles/") && !key.startsWith("avatars/"))
+  ) {
     return null;
   }
   const ext = path.extname(key).slice(1).toLowerCase();
