@@ -18,8 +18,8 @@ If you're coming from **GitLab**, GitHub has almost identical features under sli
 ---
 
 ## What's Already Set Up in This Repo
-- **CI (`.github/workflows/ci.yml`):** Automatically runs `npm ci`, `tsc --noEmit`, `eslint src`, and `next build` on every push to `main` and every Pull Request.
-- **CD (`.github/workflows/deploy.yml`):** Optional keyless deploy to Google Cloud Run on merge to `main` — safely skipped on forks and until you turn on `ENABLE_CLOUD_RUN_DEPLOY=true`.
+- **CI (`.github/workflows/ci.yml`):** Automatically runs `npm ci`, `tsc --noEmit`, `eslint src`, and `next build` on pushes to `main` and Pull Requests (skips docs/markdown-only changes).
+- **CD (`.github/workflows/deploy.yml`):** Optional manual-only keyless deploy to Google Cloud Run (**Actions → "Deploy to Cloud Run" → Run workflow → choose a branch**) — safely skipped on forks and until you turn on `ENABLE_CLOUD_RUN_DEPLOY=true`.
 - **Dependabot (`.github/dependabot.yml`):** Weekly PRs for outdated `npm` and GitHub Action packages.
 - **Open-source docs:** `LICENSE` (MIT), `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, issue forms, and PR template.
 
@@ -115,7 +115,7 @@ Our `deploy.yml` uses **keyless Workload Identity Federation** (zero long-lived 
      - `CLOUD_RUN_SERVICE` = `family-quest-hub`
      - `APP_HEALTH_URL` = `https://your-domain.com/api/health`
 
-From then on, every PR merged into `main` automatically runs CI, deploys to Cloud Run, and checks `/api/health`!
+From then on, deploys are manual: go to **Actions → "Deploy to Cloud Run" → Run workflow**, choose a branch (for example `main`), and run it. It remains gated by `ENABLE_CLOUD_RUN_DEPLOY=true` and checks `/api/health` after deploying.
 
 *(You can still deploy manually anytime with `gcloud run deploy` and update runtime env vars with `npm run sync:env`.)*
 
