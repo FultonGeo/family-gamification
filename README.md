@@ -1,5 +1,8 @@
 # Family Quest Hub
 
+[![CI](https://github.com/FultonGeo/family-gamification/actions/workflows/ci.yml/badge.svg)](https://github.com/FultonGeo/family-gamification/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-amber.svg)](LICENSE)
+
 An invite-only, baby-safe, cross-generational **Progressive Web App (PWA)** that brings families together with a stylized **Vice 3D Map** of personal 3D homes, **GTA-style clickable missions**, daily shared puzzles, a private voice & photo **Vault**, and zero-guilt **Push Notifications**.
 
 Built to feel warm and effortless for both grandparents and young parents — **no passwords**, **no public feeds**, **no ads**, and **no search-engine indexing**.
@@ -106,7 +109,11 @@ For design decisions, security architecture, and gamification psychology, see **
 
 ---
 
-## Roadmap Ideas
-- Add an open-source `LICENSE` (e.g., MIT) and `CONTRIBUTING.md` when opening the repo publicly.
-- Optional Spotify/YouTube link embeds alongside Apple iTunes 30-second previews.
-- Printable PDF Family Gazette / Heirloom Story Book exports.
+## Contributing, Security & License
+Contributions are warmly welcomed — whether it's a bug fix, a new family mini-game, accessibility polish, or setup docs!
+
+- **[Contributing Guide](CONTRIBUTING.md)** — local setup, core privacy/accessibility principles & PR workflow
+- **[Code of Conduct](CODE_OF_CONDUCT.md)** — keeping this community welcoming and family-friendly
+- **[Security Policy](SECURITY.md)** — private vulnerability reporting instructions
+- **[GitHub Maintainer & CI/CD Guide](docs/GITHUB_MAINTENANCE.md)** — branch protection, security toggles & Cloud Run Workload Identity setup (with a GitLab → GitHub cheat sheet)
+- **License:** [MIT License](LICENSE) © 2026 FultonGeo

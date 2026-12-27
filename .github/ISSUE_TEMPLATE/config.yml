@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security Vulnerability (Report Privately)
+    url: https://github.com/FultonGeo/family-gamification/security/advisories/new
+    about: Please report security or privacy issues privately — never in public issues!

@@ -1,0 +1,24 @@
+name: Feature Request
+description: Suggest an improvement, new game, quest pack, or privacy enhancement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem or opportunity does this address?
+      description: Tell us why this would make Family Quest Hub better for families.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: How should it work or look?
+    validations:
+      required: true
+  - type: textarea
+    id: privacy_a11y
+    attributes:
+      label: Privacy & Accessibility Notes (optional)
+      description: Any thoughts on keeping it baby-safe and easy for grandparents to use?

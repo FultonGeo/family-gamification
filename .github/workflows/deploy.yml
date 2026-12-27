@@ -1,0 +1,63 @@
+name: Deploy to Cloud Run
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: deploy
+    runs-on: ubuntu-latest
+    # Stays cleanly skipped on forks and until you set ENABLE_CLOUD_RUN_DEPLOY=true
+    # in GitHub Repo Settings -> Secrets and variables -> Actions -> Variables.
+    if: ${{ vars.ENABLE_CLOUD_RUN_DEPLOY == 'true' }}
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript type check
+        run: npx tsc --noEmit
+
+      - name: ESLint check
+        run: npm run lint -- src
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Setup gcloud CLI
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy container to Cloud Run
+        run: |
+          gcloud run deploy "${{ vars.CLOUD_RUN_SERVICE || 'family-quest-hub' }}" \
+            --source . \
+            --project="${{ vars.GCP_PROJECT_ID }}" \
+            --region="${{ vars.GCP_REGION || 'us-east1' }}" \
+            --quiet
+
+      - name: Verify live health endpoint
+        if: ${{ vars.APP_HEALTH_URL != '' }}
+        run: |
+          echo "Checking ${{ vars.APP_HEALTH_URL }}..."
+          curl --fail --silent --show-error --retry 3 --retry-delay 5 "${{ vars.APP_HEALTH_URL }}"
