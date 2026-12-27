@@ -1,0 +1,17 @@
+node_modules
+.next
+.git
+.github
+docs
+tests
+.env
+.env.local
+.env.*.local
+.local-media
+test-results
+npm-debug.log*
+README.md
+CONTRIBUTING.md
+CODE_OF_CONDUCT.md
+SECURITY.md
+LICENSE
