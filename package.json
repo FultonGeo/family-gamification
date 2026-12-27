@@ -2,6 +2,25 @@
   "name": "family-gamification",
   "version": "0.1.0",
   "private": true,
+  "description": "An invite-only, baby-safe family PWA with a Vice 3D house map, GTA-style missions, Porch Music, daily puzzles, private Vault & push alerts.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/FultonGeo/family-gamification.git"
+  },
+  "homepage": "https://github.com/FultonGeo/family-gamification#readme",
+  "bugs": {
+    "url": "https://github.com/FultonGeo/family-gamification/issues"
+  },
+  "keywords": [
+    "nextjs",
+    "pwa",
+    "family",
+    "threejs",
+    "maplibre",
+    "postgis",
+    "web-push"
+  ],
   "scripts": {
     "predev": "node scripts/copy-maplibre-worker.mjs",
     "dev": "next dev --turbopack",

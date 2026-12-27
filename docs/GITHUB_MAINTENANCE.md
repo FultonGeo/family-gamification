@@ -26,6 +26,8 @@ If you're coming from **GitLab**, GitHub has almost identical features under sli
 ---
 
 ## Step 1: Lock `main` so Only You Can Push (Require PRs + Passing CI)
+> **Note for GitHub Free:** Branch Rulesets require either a **Public** repository or GitHub Pro. Right now this repo is **Private**, so GitHub blocks creating the Ruleset until you flip it public (or ask us to do it right after!).
+
 1. Open your repo on GitHub: **Settings** → **Rules** → **Rulesets** → **New ruleset** → **New branch ruleset**.
 2. Name it **`Protect main`** and set **Enforcement status** → **Active**.
 3. Under **Target branches**, click **Add target** → **Include default branch** (this locks `main`).
