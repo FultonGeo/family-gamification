@@ -166,7 +166,7 @@ export default function HelpPrivacyPage() {
               <Server className="w-5 h-5 text-[#1E6B52]" />
               <p className="font-extrabold text-[#14532D]">Your Own Private Google Storage</p>
               <p className="text-[#166534] leading-snug">
-                Saved to your private encrypted GCS bucket (AES-256). No public links ever exist.
+                Saved to your family&apos;s private encrypted media storage (local server, AWS S3 / R2 / MinIO, Azure Blob, or Google Cloud Storage). No public links ever exist.
               </p>
             </div>
             <div className="rounded-2xl bg-[#ECFDF5] border border-[#A7F3D0] p-3.5 space-y-1">

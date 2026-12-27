@@ -1,181 +1,285 @@
-# Family Quest Hub — Self-Hosting & Production Setup Guide
+# Family Quest Hub — Beginner & Cloud-Agnostic Setup Guide
 
-This guide walks you through setting up a fresh instance of **Family Quest Hub** from scratch — from a blank database to a deployed, custom-domain PWA with push notifications, private baby-safe storage, 3D houses, and AI photo matching.
+This guide helps **everyone** — from first-time developers trying the app on a laptop, to families self-hosting on a home server or NAS, to teams deploying on **AWS, Microsoft Azure, Railway, Render, Fly.io, Coolify, or Google Cloud**.
 
----
-
-## Prerequisites
-- **Node.js 20+** (22 recommended)
-- **PostgreSQL database with PostGIS 3.x** (free tier on [Neon](https://neon.tech) works great)
-- Optional for full production features:
-  - **Google Cloud project** (Cloud Run + private Cloud Storage bucket + optional Maps 3D / Street View keys)
-  - **Resend** account or a **Gmail App Password** (for Magic Link emails)
-  - **Google AI Studio** key (for optional AI 3D House Photo Scanner & Owner AI Studio)
+> **Zero vendor lock-in:** You only need **Node.js + PostgreSQL (with PostGIS)**. Media storage defaults to a private local folder/volume and can be switched to **AWS S3, Cloudflare R2, MinIO, Backblaze B2, DigitalOcean Spaces, Azure Blob Storage, or Google Cloud Storage** with a single environment variable (`STORAGE_PROVIDER`).
 
 ---
 
-## 1. Clone, Install & Create `.env.local`
+## Table of Contents
+1. [Part 1: Absolute Beginner Local Setup (Zero Cloud Accounts)](#part-1-absolute-beginner-local-setup-zero-cloud-accounts)
+2. [Part 2: Private Media Storage (Pick ONE)](#part-2-private-media-storage-pick-one)
+3. [Part 3: Deploy Anywhere (Pick Your Platform)](#part-3-deploy-anywhere-pick-your-platform)
+4. [Part 4: Optional Features (Push, Email, Maps 3D, AI, Cron)](#part-4-optional-features)
+5. [Part 5: iPhone / iPad PWA Checklist](#part-5-iphone--ipad-pwa-checklist)
 
+---
+
+## Part 1: Absolute Beginner Local Setup (Zero Cloud Accounts)
+
+You do **not** need a cloud account, credit card, domain name, or API keys to run the whole app locally.
+
+### Step 1: Install two free tools
+- **[Node.js 22 LTS](https://nodejs.org/)** (Node.js 20+ also works)
+- **[Docker Desktop](https://www.docker.com/products/docker-desktop/)** (easiest way to run PostgreSQL + PostGIS with one command!)
+  - *No Docker?* You can use a free [Neon](https://neon.tech) PostgreSQL database instead — just copy its `?sslmode=require` connection string into `DATABASE_URL` in Step 3.
+
+### Step 2: Download the code & install packages
 ```bash
-git clone https://github.com/<your-username>/family-gamification.git
+git clone https://github.com/FultonGeo/family-gamification.git
 cd family-gamification
 npm install
-cp .env.example .env.local
 ```
 
-Generate a strong `AUTH_SECRET`:
+### Step 3: Create your `.env.local` file
+**macOS / Linux:**
+```bash
+cp .env.example .env.local
+```
+**Windows PowerShell:**
+```powershell
+Copy-Item .env.example .env.local
+```
+
+Now generate a random secret key:
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
-Paste it into `.env.local` as `AUTH_SECRET=...`.
+Open `.env.local` in any text editor and update just **two** lines (plus your email so you're recognized as the app owner):
+```env
+DATABASE_URL=postgresql://fqh:fqh_local_dev_password@localhost:5432/fqh
+AUTH_SECRET=paste-your-generated-64-character-hex-here
+AI_OWNER_EMAILS=you@example.com
+```
+Everything else can stay blank for local development!
+
+### Step 4: Start the database & initialize tables
+```bash
+docker compose up -d db
+npm run db:setup
+```
+`npm run db:setup` safely creates all PostGIS tables and seeds **76 starter quest templates**. It is idempotent (safe to re-run after pulling updates) and **never** creates fake demo accounts.
+
+### Step 5: Run the app!
+```bash
+npm run dev
+```
+Open **[http://localhost:3000](http://localhost:3000)**.
+1. Click to sign in at `/login` and enter your email.
+2. Since no email provider is configured yet, you'll see a **"Open One-Tap Sign-In Link"** right on the page — click it!
+3. Create your first Family Circle and start customizing your 3D house!
+
+> **Troubleshooting tip:** If `npm run db:setup` says `ECONNREFUSED`, make sure Docker Desktop is running and wait ~10 seconds after `docker compose up -d db` for PostgreSQL to finish booting. Check status with `docker compose ps`.
 
 ---
 
-## 2. Database Setup (Neon PostgreSQL + PostGIS)
+## Part 2: Private Media Storage (Pick ONE)
 
-1. Create a PostgreSQL database (Neon enables PostGIS cleanly via `CREATE EXTENSION IF NOT EXISTS postgis;`, which `db:setup` runs automatically).
-2. Set `DATABASE_URL` in `.env.local` (include `?sslmode=require`).
-3. Apply the idempotent schema and seed the 76 starter quest templates:
-   ```bash
-   npm run db:setup
+All uploaded family photos and voice notes stay strictly **private**. Every file is served only through `/api/media/*` after verifying both the user's `HttpOnly` session cookie and Postgres Circle membership — **no public bucket URLs are ever used.**
+
+Set `STORAGE_PROVIDER` in your `.env.local` or host environment variables:
+
+### Option A: Local Disk / Docker Volume / NAS *(Default — Easiest!)*
+Best for local development, home servers, NAS boxes, Raspberry Pis, and single-server VPS installs.
+```env
+STORAGE_PROVIDER=local
+LOCAL_MEDIA_DIR=./.local-media   # Automatically /data/media inside docker-compose.yml
+```
+> Remember to back up your `media_data` Docker volume (or `.local-media` folder) alongside your PostgreSQL database!
+
+### Option B: AWS S3 *(Production-ready on AWS)*
+1. Create a **private** S3 bucket with **Block all public access = ON** and default encryption (SSE-S3 or KMS).
+2. Grant your app's IAM Role (or IAM User) `s3:PutObject` and `s3:GetObject` on `arn:aws:s3:::YOUR_BUCKET/*`.
+3. Set:
+   ```env
+   STORAGE_PROVIDER=s3
+   S3_BUCKET=your-private-bucket-name
+   S3_REGION=us-east-1
+   # Leave access/secret blank on EC2/ECS/App Runner to use IAM Roles automatically:
+   # S3_ACCESS_KEY_ID=
+   # S3_SECRET_ACCESS_KEY=
    ```
-   > **Note:** `db:setup` is completely safe to re-run whenever you pull new updates, and it **never** seeds demo accounts into your database.
+
+### Option C: S3-Compatible (Cloudflare R2, MinIO, Backblaze B2, DigitalOcean Spaces)
+Great low-cost or self-hosted options (Cloudflare R2 has zero egress fees; MinIO runs on your own server!).
+1. Create a **private** bucket (do **not** enable public access or public domains).
+2. Create an API token / access key pair scoped only to that bucket.
+3. Set:
+   ```env
+   STORAGE_PROVIDER=s3
+   S3_BUCKET=your-private-bucket-name
+   S3_REGION=auto
+   S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com   # or http://minio:9000, etc.
+   S3_ACCESS_KEY_ID=your-access-key
+   S3_SECRET_ACCESS_KEY=your-secret-key
+   S3_FORCE_PATH_STYLE=true   # Required for MinIO & most self-hosted S3 servers
+   ```
+
+### Option D: Microsoft Azure Blob Storage
+1. Create a **Storage Account** and a **private** container (Public access level: **Private — no anonymous access**).
+2. Copy your **Connection String** (or Account Name + Key) from *Access keys*.
+3. Set:
+   ```env
+   STORAGE_PROVIDER=azure
+   AZURE_STORAGE_CONTAINER=family-media
+   AZURE_STORAGE_CONNECTION_STRING=DefaultEndpointsProtocol=https;AccountName=...;AccountKey=...;EndpointSuffix=core.windows.net
+   # OR use separate variables instead of connection string:
+   # AZURE_STORAGE_ACCOUNT=youraccountname
+   # AZURE_STORAGE_KEY=youraccountkey
+   ```
+
+### Option E: Google Cloud Storage (GCS)
+1. Create a private bucket with **uniform bucket-level access** and **public access prevention**:
+   ```bash
+   gcloud storage buckets create gs://YOUR_UNIQUE_PRIVATE_BUCKET \
+     --project=YOUR_GCP_PROJECT_ID \
+     --location=us-east1 \
+     --uniform-bucket-level-access
+   gcloud storage buckets update gs://YOUR_UNIQUE_PRIVATE_BUCKET \
+     --public-access-prevention
+   ```
+2. Grant your runtime service account `roles/storage.objectAdmin` on that bucket.
+3. Set:
+   ```env
+   STORAGE_PROVIDER=gcs
+   GCS_BUCKET=YOUR_UNIQUE_PRIVATE_BUCKET
+   ```
 
 ---
 
-## 3. Web Push Notifications (iOS 16.4+ & Web)
+## Part 3: Deploy Anywhere (Pick Your Platform)
 
-Generate a VAPID keypair:
+> **Important for ALL platforms:** iOS Home Screen installation and Web Push notifications **require HTTPS**. Use your platform's built-in TLS, Caddy, Nginx Proxy Manager, or a Cloudflare Tunnel.
+
+### 1. Home Server, NAS, Raspberry Pi, or VPS (Docker Compose)
+```bash
+git clone https://github.com/FultonGeo/family-gamification.git
+cd family-gamification
+cp .env.example .env.local
+# Edit .env.local: set a strong AUTH_SECRET, strong POSTGRES_PASSWORD (optional), AI_OWNER_EMAILS, and email/push vars
+docker compose up -d --build
+# Seed the 76 starter quest templates once:
+npm run db:setup
+```
+*(If you prefer running `db:setup` inside the server without Node installed locally, connect to the exposed Postgres port from your laptop or run a one-off Node container.)*
+
+**Adding HTTPS cleanly:**
+- **Cloudflare Tunnel (no port forwarding!):** Point a tunnel hostname (e.g., `family.yourdomain.com`) to `http://localhost:3000`.
+- **Caddy (2-line config on a VPS with a domain):**
+  ```caddyfile
+  family.yourdomain.com {
+      reverse_proxy localhost:3000
+  }
+  ```
+
+### 2. AWS (App Runner, ECS Fargate, or EC2)
+1. **Database:** Create an **Amazon RDS for PostgreSQL** instance (Postgres 15/16). Inside `psql`, enable PostGIS (`CREATE EXTENSION IF NOT EXISTS postgis;`) or run `npm run db:setup`.
+2. **Storage:** Follow **Part 2 → Option B (AWS S3)** and attach an IAM Role to your service.
+3. **App:** Deploy this repo's `Dockerfile` on **App Runner**, **ECS**, or **EC2** on port `8080`.
+4. **Env vars:** Set `DATABASE_URL` (`?sslmode=require`), `AUTH_SECRET`, `STORAGE_PROVIDER=s3`, `S3_BUCKET`, `S3_REGION`, plus optional email/push keys.
+5. Verify `https://<your-url>/api/health` returns `"ok": true` and `"storageMode": "s3"`.
+
+### 3. Microsoft Azure (Container Apps)
+1. **Database:** Create **Azure Database for PostgreSQL Flexible Server**. Under *Server parameters*, add `postgis` to **`azure.extensions`**, save, and run `npm run db:setup`.
+2. **Storage:** Follow **Part 2 → Option D (Azure Blob Storage)**.
+3. **App:** Deploy this repo's `Dockerfile` to **Azure Container Apps** (target port `8080`, external HTTPS ingress enabled).
+4. **Env vars:** Set `DATABASE_URL` (`?sslmode=require`), `AUTH_SECRET`, `STORAGE_PROVIDER=azure`, `AZURE_STORAGE_CONTAINER`, and `AZURE_STORAGE_CONNECTION_STRING`.
+5. Verify `https://<your-url>/api/health` returns `"ok": true` and `"storageMode": "azure"`.
+
+### 4. Railway, Render, Fly.io, or Coolify
+All four build straight from the included `Dockerfile` (port `8080`) with automatic HTTPS:
+1. Add a **PostgreSQL with PostGIS** service (e.g., `postgis/postgis:16-3.4-alpine` template on Railway/Coolify, or Render/Fly Postgres with PostGIS enabled).
+2. Choose **Private Storage:** either **Cloudflare R2 / Backblaze B2** (`STORAGE_PROVIDER=s3`, recommended for multi-instance/stateless deploys) **or** mount a persistent volume at `/data/media` (`STORAGE_PROVIDER=local`, `LOCAL_MEDIA_DIR=/data/media`).
+3. Set `DATABASE_URL`, `AUTH_SECRET`, your storage vars, and run `npm run db:setup` once against the production `DATABASE_URL`.
+4. Verify `/api/health` returns `"ok": true`.
+
+### 5. Google Cloud (Cloud Run)
+1. **Database:** Use [Neon](https://neon.tech) (free tier, PostGIS built in) or Cloud SQL for PostgreSQL (PostGIS enabled).
+2. **Storage:** Follow **Part 2 → Option E (GCS)**.
+3. **Deploy:**
+   ```bash
+   gcloud run deploy family-quest-hub \
+     --source . \
+     --project=YOUR_GCP_PROJECT_ID \
+     --region=us-east1 \
+     --allow-unauthenticated
+   ```
+4. *(Optional)* Fill in `GCP_PROJECT_ID`, `GCP_REGION`, and `CLOUD_RUN_SERVICE` in `.env.local` and run `npm run sync:env` to push your runtime variables to Cloud Run.
+5. Verify `https://<your-service-url>/api/health` returns `"ok": true` and `"storageMode": "gcs"`.
+
+---
+
+## Part 4: Optional Features
+
+### Web Push Notifications (iOS 16.4+ & Web)
+Generate a VAPID keypair once:
 ```bash
 npx web-push generate-vapid-keys
 ```
-Add to `.env.local`:
+Set:
 ```env
 NEXT_PUBLIC_VAPID_PUBLIC_KEY=<public-key>
 VAPID_PRIVATE_KEY=<private-key>
 VAPID_SUBJECT=mailto:you@example.com
 ```
+> The runtime public key is served dynamically by `GET /api/push/subscribe`, so you do **not** have to bake it into your Docker image at build time.
 
-> **Production note:** You do **not** need to bake `NEXT_PUBLIC_VAPID_PUBLIC_KEY` into the Docker build. `GET /api/push/subscribe` serves the runtime key directly to authenticated browsers.
+### Magic Link Email Delivery (Pick One)
+When neither is set, `/login` shows a **one-tap preview link** right on screen (ideal for testing/local installs!).
 
----
+- **Option 1 — Resend (custom domain):**
+  ```env
+  RESEND_API_KEY=re_your_key
+  EMAIL_FROM=Family Quest Hub <hello@yourdomain.com>
+  ```
+- **Option 2 — Gmail or ANY SMTP Server (no domain required!):**
+  ```env
+  SMTP_HOST=smtp.gmail.com
+  SMTP_PORT=465
+  SMTP_USER=youraddress@gmail.com
+  SMTP_PASS=your-16-char-app-password
+  ```
 
-## 4. Magic Link Email Delivery (Pick One)
+### Optional Google Maps 3D Drone View & Street View Auto-Match
+The Vice 3D Map and rotatable Three.js 3D houses work **100% free with zero API keys** (using OpenFreeMap vector tiles). To also enable photorealistic 360° Drone View and Auto Street View house matching, create two separate restricted keys in Google Cloud Console:
+1. `GOOGLE_MAPS_API_KEY` (server-side only): restrict to `Street View Static API`.
+2. `GOOGLE_MAPS_WEB_API_KEY` (browser): restrict to `Maps JavaScript API`, `Map Tiles API`, `Elevation API`, and your **HTTP referrers** (`https://yourdomain.com/*`, `http://localhost:3000/*`).
 
-If neither option is set, `/login` shows a **one-tap preview link** right on the page (great for local development!).
-
-### Option A: Resend (Recommended with a custom domain)
+### Optional Owner-Only AI Studio & 3D House Photo Scanner
+Get a key from [Google AI Studio](https://aistudio.google.com/) and set:
 ```env
-RESEND_API_KEY=re_your_key
-EMAIL_FROM=Family Quest Hub <hello@yourdomain.com>
+AI_OWNER_EMAILS=you@example.com
+GEMINI_API_KEY=your-gemini-key
+AI_MODEL=gemini-2.5-flash-lite
+AI_MAX_DAILY_RUNS=15
+AI_MAX_MONTHLY_RUNS=120
+AI_MONTHLY_BUDGET_USD=2.00
 ```
+> **Privacy guarantee:** Family & baby Vault photos are **never** sent to AI. The only image scan is strictly opt-in when a user uploads an exterior photo of their house inside **My Home → Build 3D**.
 
-### Option B: Free Gmail / SMTP (No custom domain needed)
-1. Enable 2-Step Verification on Google and create an **App Password**.
-2. Set:
-```env
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=465
-SMTP_USER=youraddress@gmail.com
-SMTP_PASS=your-16-char-app-password
+### Optional Scheduled Digest Cron Job
+To email inactive members (without push subscriptions) after 48 hours and trigger scheduled quest maintenance automatically, set `CRON_SECRET` and send `POST /api/cron/digest` with header `Authorization: Bearer <CRON_SECRET>` from any scheduler (systemd timer, cron, GitHub Actions, AWS EventBridge, Azure Logic Apps, or Cloud Scheduler).
+
+---
+
+## Part 5: iPhone / iPad PWA Checklist
+- Open your live **HTTPS** URL in **Safari** on iOS 16.4+.
+- Tap **Share → Add to Home Screen** and open the app from the new icon.
+- Sign in once using your invite link or email Magic Link (365-day sliding session).
+- Tap **Enable Alerts** on the green banner (or **Profile Settings → Push Notifications**) and press **Send Test Alert**.
+- Use **Snooze (1h / 8h / 24h)** or **Mute All** anytime without losing your subscription.
+
+---
+
+## Verify Any Installation
+Hit `/api/health` in your browser or with `curl`:
+```json
+{
+  "ok": true,
+  "postgis": "3.4 ...",
+  "questTemplates": 76,
+  "storageMode": "local",
+  "storageConfigured": true
+}
 ```
-
----
-
-## 5. Private Google Cloud Storage Bucket (Baby-Safe Media)
-
-If `GCS_BUCKET` is left empty in local dev, uploads fall back to `./.local-media/` (git-ignored). For production:
-
-```bash
-gcloud storage buckets create gs://YOUR_UNIQUE_PRIVATE_BUCKET \
-  --project=YOUR_GCP_PROJECT_ID \
-  --location=us-east1 \
-  --uniform-bucket-level-access
-
-gcloud storage buckets update gs://YOUR_UNIQUE_PRIVATE_BUCKET \
-  --public-access-prevention
-```
-
-Grant your Cloud Run runtime service account `roles/storage.objectAdmin` on that bucket, and set `GCS_BUCKET=YOUR_UNIQUE_PRIVATE_BUCKET` in `.env.local`.
-
----
-
-## 6. Optional: Google Maps 3D Houses, Street View & Drone View
-
-The Vice 3D Map and rotatable Three.js personal 3D houses work **100% free with zero API keys** (using OpenFreeMap vector tiles).
-
-To unlock **Auto Street View house matching** and the **360° Google Photorealistic 3D Drone View**, create **two separate restricted API keys** in Google Cloud Console:
-
-1. **Server Key (`GOOGLE_MAPS_API_KEY`):**
-   - Enable: `Street View Static API` (`street-view-image-backend.googleapis.com`)
-   - API restriction: *Street View Static API only*
-   - Never exposed to the browser.
-2. **Browser Key (`GOOGLE_MAPS_WEB_API_KEY`):**
-   - Enable: `Maps JavaScript API` (`maps-backend.googleapis.com`), `Map Tiles API` (`tile.googleapis.com`), and `Elevation API` (`elevation-backend.googleapis.com`)
-   - API restriction: limit strictly to those 3 APIs
-   - Application restriction: **HTTP referrers** matching your domains:
-     - `https://your-custom-domain.com/*`
-     - `https://*.run.app/*`
-     - `http://localhost:3000/*`
-
----
-
-## 7. Optional: Gemini AI (3D House Photo Scanner & Owner AI Studio)
-
-1. Get a free-tier/low-cost key from [Google AI Studio](https://aistudio.google.com/).
-2. Set in `.env.local`:
-   ```env
-   AI_OWNER_EMAILS=you@example.com
-   GEMINI_API_KEY=your-gemini-key
-   AI_MODEL=gemini-2.5-flash-lite
-   AI_MAX_DAILY_RUNS=15
-   AI_MAX_MONTHLY_RUNS=120
-   AI_MONTHLY_BUDGET_USD=2.00
-   ```
-   - AI Studio (`/ai-studio`) is visible **only** to emails listed in `AI_OWNER_EMAILS`.
-   - Vault & baby photos are **never** sent to AI; the only image analysis is strictly opt-in inside **My Home → Build 3D** when a user uploads an exterior photo of their house.
-
----
-
-## 8. Deploying to Google Cloud Run
-
-1. Set deploy-CLI variables in `.env.local` (or your shell):
-   ```env
-   GCP_PROJECT_ID=your-gcp-project-id
-   GCP_REGION=us-east1
-   CLOUD_RUN_SERVICE=family-quest-hub
-   ```
-   *(These 3 keys are used only by `npm run sync:env` and are not uploaded as container runtime vars.)*
-2. First deploy:
-   ```bash
-   gcloud run deploy family-quest-hub \
-     --source . \
-     --project=your-gcp-project-id \
-     --region=us-east1 \
-     --allow-unauthenticated
-   ```
-3. Push all runtime secrets from `.env.local` to Cloud Run:
-   ```bash
-   npm run sync:env
-   ```
-4. Verify your live deployment:
-   ```bash
-   curl https://your-service-url.run.app/api/health
-   ```
-   Expect: `{"ok":true,"postgis":"3.6 ...","questTemplates":76,"storageMode":"gcs","gcsBucketConfigured":true}`
-
-5. *(Optional)* Map a custom domain in Cloud Run → **Domain Mappings**, and remember to add that domain to your `GOOGLE_MAPS_WEB_API_KEY` HTTP referrer list!
-
----
-
-## 9. iPhone / iPad PWA & Push Checklist
-- Open your live HTTPS URL in **Safari** on iOS 16.4+.
-- Tap **Share → Add to Home Screen** and launch from the new icon.
-- Sign in once with your invite link or email Magic Link (sessions stay active for 365 days with automatic sliding renewal).
-- Tap **Enable Alerts** on the green banner (or **Profile Settings → Push Notifications**) and tap **Send Test Alert** to confirm delivery!
-- Use **Snooze (1h / 8h / 24h)** or **Mute All** anytime without losing your device subscription.
-
----
-
-## 10. Optional: Scheduled Digest Cron Job
-To email inactive members (without push subscriptions) after 48 hours and run scheduled quest maintenance automatically, set `CRON_SECRET` and call `POST /api/cron/digest` with header `Authorization: Bearer <CRON_SECRET>` from Cloud Scheduler or any cron service.
+If `"ok": true` and `"storageConfigured": true`, your instance is healthy and ready to invite your family!

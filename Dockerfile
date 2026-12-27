@@ -1,4 +1,5 @@
-# Multi-stage production Dockerfile for Next.js standalone on Google Cloud Run
+# Multi-stage production Dockerfile for Next.js standalone
+# Runs anywhere Docker runs: local home servers/NAS, Docker Compose, AWS, Azure, Railway, Render, Fly.io, or Google Cloud Run
 FROM node:22-alpine AS base
 
 FROM base AS deps
@@ -23,6 +24,7 @@ ENV PORT=8080
 ENV HOSTNAME="0.0.0.0"
 
 RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
+RUN mkdir -p /data/media && chown -R nextjs:nodejs /data/media
 
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./

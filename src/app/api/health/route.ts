@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
-import { getStorageMode } from "@/lib/storage";
+import { getStorageMode, isStorageConfigured } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +14,7 @@ export async function GET() {
       postgis: pg.rows[0]?.postgis ?? "unknown",
       questTemplates: Number(pg.rows[0]?.templates ?? 0),
       storageMode: getStorageMode(),
+      storageConfigured: isStorageConfigured(),
       gcsBucketConfigured: Boolean(process.env.GCS_BUCKET),
     });
   } catch (err) {

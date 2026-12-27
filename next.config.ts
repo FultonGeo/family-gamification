@@ -2,6 +2,11 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  serverExternalPackages: [
+    "@google-cloud/storage",
+    "@aws-sdk/client-s3",
+    "@azure/storage-blob",
+  ],
   images: {
     unoptimized: true,
   },

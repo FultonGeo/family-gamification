@@ -1,0 +1,57 @@
+# =============================================================================
+# Family Quest Hub — Cloud-Agnostic Docker Compose Stack
+#
+# Workflow A (Local development — database only, hot-reload Next.js on host):
+#   1. docker compose up -d db
+#   2. npm run db:setup
+#   3. npm run dev
+#
+# Workflow B (Full self-hosted stack on a home server, NAS, or VPS):
+#   1. cp .env.example .env.local   (set a strong AUTH_SECRET & AI_OWNER_EMAILS)
+#   2. docker compose up -d --build
+#   3. npm run db:setup             (seeds the 76 starter quest templates once)
+#   Open http://localhost:3000  (or put behind Caddy / Nginx Proxy Manager / Cloudflare Tunnel for HTTPS)
+# =============================================================================
+
+services:
+  db:
+    image: postgis/postgis:16-3.4-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-fqh}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-fqh_local_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-fqh}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./src/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-fqh} -d ${POSTGRES_DB:-fqh}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-3000}:8080"
+    env_file:
+      - path: .env.local
+        required: false
+    environment:
+      DATABASE_URL: ${DOCKER_DATABASE_URL:-postgresql://${POSTGRES_USER:-fqh}:${POSTGRES_PASSWORD:-fqh_local_dev_password}@db:5432/${POSTGRES_DB:-fqh}}
+      DATABASE_SSL: ${DATABASE_SSL:-false}
+      AUTH_SECRET: ${AUTH_SECRET:-change-me-to-a-32-byte-random-hex-before-production}
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
+      LOCAL_MEDIA_DIR: /data/media
+    volumes:
+      - media_data:/data/media
+
+volumes:
+  pgdata:
+  media_data:

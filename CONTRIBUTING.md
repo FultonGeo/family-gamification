@@ -1,6 +1,6 @@
 # Contributing to Family Quest Hub
 
-First off — **thank you for being here!** Whether you are fixing a typo, improving accessibility for grandparents, designing a new 3D house item, or building a whole new family game, contributions are warmly welcomed.
+First off — **thank you for being here!** Whether this is your **very first open-source pull request** or you've been shipping code for years, contributions of all sizes are warmly welcomed.
 
 By participating in this project, you agree to abide by our [Code of Conduct](CODE_OF_CONDUCT.md).
 
@@ -8,10 +8,11 @@ By participating in this project, you agree to abide by our [Code of Conduct](CO
 
 ## Ways to Contribute
 - **Report bugs** or **suggest features** using our GitHub issue templates.
-- **Improve accessibility & UX** (clearer wording, larger tap targets, better tooltips/guides).
-- **Add games, trivia packs, US Geo-Radar landmarks, or quest templates.**
+- **Pick up a [`good first issue`](https://github.com/FultonGeo/family-gamification/labels/good%20first%20issue)** — scoped specifically for newcomers!
+- **Improve accessibility & UX** (clearer wording, larger tap targets, better tooltips/guides for grandparents).
+- **Add games, trivia packs, US Geo-Radar landmarks, 3D house props, or quest templates.**
 - **Harden privacy, security, or performance.**
-- **Improve documentation** (setup guides for other hosts like Vercel, Railway, Fly.io, Docker Compose, etc.).
+- **Improve docs & deployment guides** (Railway, Render, Fly.io, Coolify, Unraid, Synology NAS, AWS, Azure, etc.).
 
 ---
 
@@ -30,55 +31,61 @@ Please keep these non-negotiables in mind when submitting changes:
    - Never commit `.env.local`, API keys, personal domains, email addresses, or cloud project IDs.
    - Use environment variables and update `.env.example` when introducing a new config variable.
 4. **Client / Server Module Boundaries:**
-   - Keep browser-safe helpers in `src/lib/` (like `relationships.ts`, `households.ts`, `home-customizer.ts`, `push-client.ts`, `map-quests.ts`) completely free of database/Node-only imports (`pg`, `web-push`, `node:*`).
+   - Keep browser-safe helpers in `src/lib/` (like `relationships.ts`, `households.ts`, `home-customizer.ts`, `push-client.ts`, `map-quests.ts`) completely free of database/Node-only imports (`pg`, `web-push`, `node:*`, cloud storage SDKs).
+5. **Cloud-Agnostic First (Zero Vendor Lock-In):**
+   - Never tie core features to a single cloud provider.
+   - Keep storage (`local`, `s3`/R2/MinIO/B2, `azure`, `gcs`), databases (any PostgreSQL + PostGIS), and email (Resend, any SMTP, or dev on-screen fallback) pluggable so anyone can self-host or choose their preferred platform.
 
 ---
 
-## Local Development Setup
+## First Time Contributing to Open Source? Start Here!
 
-You can run the full app locally in ~5 minutes (no paid API keys required — email falls back to on-screen one-tap links, storage falls back to `./.local-media/`, and the Vice 3D map + Three.js houses use free OpenFreeMap vector tiles):
+Never opened a pull request before? Here's the exact workflow — no prior experience needed:
 
-```bash
-# 1. Fork the repo on GitHub, then clone your fork
-git clone https://github.com/<your-username>/family-gamification.git
-cd family-gamification
-
-# 2. Install dependencies
-npm install
-
-# 3. Create your local environment file
-cp .env.example .env.local
-# Set DATABASE_URL (PostgreSQL + PostGIS), AUTH_SECRET, and AI_OWNER_EMAILS=you@example.com
-
-# 4. Initialize the database (idempotent, never seeds demo accounts)
-npm run db:setup
-
-# 5. Start the dev server
-npm run dev
-```
-
-See [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md) and [docs/BUILDER_GUIDE.md](docs/BUILDER_GUIDE.md) for deeper context.
-
----
-
-## Pull Request Workflow
-
-1. **Branch from `main`** with a descriptive name:
+1. **Find an issue** labeled [`good first issue`](https://github.com/FultonGeo/family-gamification/labels/good%20first%20issue) and leave a quick comment saying *"I'd like to try this!"* so we don't duplicate work.
+2. **Click "Fork"** in the top-right corner of this GitHub repo to create your own copy.
+3. **Clone your fork, install packages & start the local database** (takes ~2 minutes with [Docker Desktop](https://www.docker.com/products/docker-desktop/) and [Node.js 22 LTS](https://nodejs.org/)):
    ```bash
-   git checkout -b feat/new-quest-pack
-   # or fix/mobile-map-pin
+   git clone https://github.com/<your-username>/family-gamification.git
+   cd family-gamification
+   npm install
+   cp .env.example .env.local
+   # (Windows PowerShell: Copy-Item .env.example .env.local)
+
+   # Generate a local AUTH_SECRET and paste it into .env.local
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+
+   # Start PostgreSQL + PostGIS locally, seed quest templates, and launch the app
+   docker compose up -d db
+   npm run db:setup
+   npm run dev
    ```
-2. **Keep PRs focused and small** — one logical change per PR makes review fast and easy.
-3. **Run all required checks locally** (the same checks our GitHub Actions CI runs):
+   Open [http://localhost:3000](http://localhost:3000)! Without email configured, `/login` shows a **one-tap preview sign-in link** right on screen.
+4. **Create a branch** for your change:
+   ```bash
+   git checkout -b feat/my-awesome-change
+   # or: git checkout -b fix/typo-in-help-page
+   ```
+5. **Make your edits** and run the exact same checks our CI runs:
    ```bash
    npx tsc --noEmit
    npm run lint -- src
    npm run build
    ```
-4. **Open a Pull Request** against `main` using our PR template. Include screenshots or a short screen recording for UI changes (especially mobile/iOS PWA views).
-5. Once CI passes and review feedback is addressed, a maintainer will **squash-merge** your PR into `main`!
+6. **Commit and push** your branch to your fork:
+   ```bash
+   git add -A
+   git commit -m "Describe your change clearly"
+   git push -u origin feat/my-awesome-change
+   ```
+7. **Open a Pull Request** on GitHub! Fill out the PR template and attach a screenshot if you changed the UI (especially mobile/iOS PWA layouts).
+8. Once CI passes and review notes are addressed, a maintainer will **squash-merge** your PR into `main`!
+
+> **Stuck on anything?** Ask in [GitHub Discussions](https://github.com/FultonGeo/family-gamification/discussions) or comment on the issue — we are happy to help beginners learn!
 
 ---
 
-## Questions?
-Open a GitHub Discussion or Issue — no question is too small. Happy building!
+## Further Reading
+- **[docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)** — Full setup across local servers, Docker Compose, AWS, Azure, R2/MinIO, Railway, Render, Fly.io & Google Cloud
+- **[docs/BUILDER_GUIDE.md](docs/BUILDER_GUIDE.md)** — Architecture decisions, privacy design & gamification philosophy
+- **[docs/GITHUB_MAINTENANCE.md](docs/GITHUB_MAINTENANCE.md)** — Branch protection & CI/CD details
