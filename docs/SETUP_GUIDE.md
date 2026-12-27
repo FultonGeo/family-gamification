@@ -255,7 +255,7 @@ AI_MAX_DAILY_RUNS=15
 AI_MAX_MONTHLY_RUNS=120
 AI_MONTHLY_BUDGET_USD=2.00
 ```
-> **Privacy guarantee:** Family & baby Vault photos are **never** sent to AI. The only image scan is strictly opt-in when a user uploads an exterior photo of their house inside **My Home → Build 3D**.
+> **Privacy guarantee:** Family photos and personal data in the Vault are **never** sent to AI. The only image scan is strictly opt-in when a user uploads an exterior photo of their house inside **My Home → Build 3D**.
 
 ### Optional Scheduled Digest Cron Job
 To email inactive members (without push subscriptions) after 48 hours and trigger scheduled quest maintenance automatically, set `CRON_SECRET` and send `POST /api/cron/digest` with header `Authorization: Bearer <CRON_SECRET>` from any scheduler (systemd timer, cron, GitHub Actions, AWS EventBridge, Azure Logic Apps, or Cloud Scheduler).

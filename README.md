@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="docs/assets/hero-banner.jpg" alt="Family Quest Hub — Private 3D Family Map, Quests, Games & Baby-Safe Vault" width="100%" />
+<img src="docs/assets/hero-banner.jpg" alt="Family Quest Hub — Private 3D Family Map, Theme Songs, Daily Games & Private Vault" width="100%" />
 
 <h1>Family Quest Hub</h1>
 
-<p><strong>An invite-only, baby-safe, cross-generational Progressive Web App that turns staying close to family into a warm little neighborhood.</strong></p>
+<p><strong>A private, self-hostable app that blends the best parts of classic and modern social platforms into one ad-free home for your family.</strong></p>
 
 <p>
   <a href="https://github.com/FultonGeo/family-gamification/actions/workflows/ci.yml"><img src="https://github.com/FultonGeo/family-gamification/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
@@ -17,11 +17,11 @@
 </p>
 
 <p>
-  <a href="#-why-i-built-this">Why?</a> ·
+  <a href="#-what-is-family-quest-hub">What Is It?</a> ·
   <a href="#-features-at-a-glance">Features</a> ·
+  <a href="#-privacy-first-family-ai-optional">Family AI</a> ·
   <a href="#-quick-start-5-minutes-zero-cloud-accounts">Quick Start</a> ·
   <a href="#-run-it-anywhere">Run Anywhere</a> ·
-  <a href="#-architecture">Architecture</a> ·
   <a href="#-roadmap">Roadmap</a> ·
   <a href="#-contributing">Contributing</a>
 </p>
@@ -30,19 +30,25 @@
 
 ---
 
-## Why I Built This
+## What Is Family Quest Hub?
 
-Most ways families stay in touch are either **noisy group texts** where baby photos and grandpa's stories vanish in 20 minutes, or **big social media platforms** packed with ads, algorithms, creepy data harvesting, and confusing password resets.
+Think of it as **taking the favorite, most fun pieces of classic and modern social apps** and putting them inside a **strictly private, invite-only space that only your family owns**:
 
-**Family Quest Hub** is a private, self-hostable family home on the web — built to feel **delightful for kids & parents** and **effortless for grandparents**. Zero passwords, zero ads, zero public feeds, zero search-engine indexing, and **zero cloud vendor lock-in** (run it on your home server, AWS, Azure, Railway, Render, Fly.io, or Google Cloud).
+- The nostalgia of **MySpace-style profile songs** — pick a 30-second theme song that plays whenever family visits your 3D house.
+- A shared **3D neighborhood map** with **video-game-style clickable map quests** and a 48-landmark US scavenger hunt.
+- The daily ritual of **shared Wordle, Connections, and turn-based games** — everyone gets the same puzzle each day.
+- A **private photo, voice, recipe & story Vault** — no public links, no search indexing, no EXIF/GPS leaks, and no noisy group-text scroll burying memories.
+- **Optional, privacy-first AI tools** that turn your family's collected stories into keepsake Heirloom Books, custom trivia, searchable memories, and family newsletters — without ever sending your photos to AI.
+
+Built so **both grandparents and young parents** can actually enjoy using it: **no passwords**, **no ads**, **no tracking algorithms**, and **no cloud vendor lock-in** (host it on your own home server, AWS, Azure, Railway, Render, Fly.io, or Google Cloud).
 
 | | Family Quest Hub | Social Media Groups | Group Texts |
 | :--- | :---: | :---: | :---: |
-| **Private, invite-only, zero ads or tracking** | Yes | No | Mostly |
-| **Search-engine blocked + EXIF/GPS stripped photos** | Yes | No | No |
-| **Grandparent-friendly passwordless one-tap login** | Yes | No | N/A |
-| **Personal 3D neighborhood map, quests & daily games** | Yes | No | No |
-| **Organized, searchable family Vault & Time Capsules** | Yes | Hard to find | Lost in scroll |
+| **Invite-only, zero ads, zero tracking algorithms** | Yes | No | Mostly |
+| **Private photos & data (no public URLs, EXIF/GPS stripped)** | Yes | No | No |
+| **Passwordless one-tap login for grandparents** | Yes | No | N/A |
+| **3D neighborhood map, theme songs, quests & daily games** | Yes | No | No |
+| **Organized, searchable stories, recipes & Time Capsules** | Yes | Hard to find | Lost in scroll |
 | **Self-host on any server or cloud (own your data)** | Yes (MIT) | No | No |
 
 ---
@@ -50,7 +56,7 @@ Most ways families stay in touch are either **noisy group texts** where baby pho
 ## Visual Preview
 
 <div align="center">
-  <img src="docs/assets/feature-showcase.jpg" alt="Family Quest Hub feature preview: Vice 3D Family Map, 3D Home & Porch Music, Daily Puzzles & Games, Private Baby-Safe Vault" width="100%" />
+  <img src="docs/assets/feature-showcase.jpg" alt="Family Quest Hub feature preview: 3D Family Neighborhood, 3D Home & Theme Songs, Daily Puzzles & Games, Private Photo & Story Vault" width="100%" />
 </div>
 
 ---
@@ -59,39 +65,60 @@ Most ways families stay in touch are either **noisy group texts** where baby pho
 
 | Feature | What It Does |
 | :--- | :--- |
-| **Vice 3D Family Map** (`/`) | Zoom into rotatable **Three.js 3D houses** (free OpenFreeMap tiles, no API key needed!), shared household homes, **GTA-style pulsing map missions**, real nearby place drops & a **48-landmark US Geo-Radar** hunt. |
-| **Porch Music** | Search & preview 30-second song clips via the free Apple iTunes Search API (no key required) and attach a theme song to your house — keeps playing seamlessly in **3D Drone View**. |
-| **Quests & Story Prompts** (`/quests`) | Low-pressure weekly Main Quest & VIP Spotlight Bounty plus a fresh Side Quest every 48 hours across **76 starter templates**, custom quests & Vault Memory Books. |
-| **Daily Puzzles & Arcade** (`/games`) | Shared **Daily Wordle**, **4×4 Connections**, **Memory Match**, **Daily Poll**, **6 async turn-based games** (Connect 4, Tic-Tac-Toe, Checkers, Word Guess, Trivia Showdown, Charades) & **200+ trivia questions**. |
-| **Baby-Safe Vault** (`/vault`) | Private photos (client-side EXIF/GPS stripped, served only through Circle-verified API proxies, watermark option), voice notes, recipes, quote wall, locked Time Capsules & Family Gazette. |
-| **Personalized Names & Push** (`/circles`) | Every person chooses what *they* call each relative (`Dad`, `Grandpa Joe`, `Papaw`), invite-only 365-day persistent sessions, Senior VIP accessibility mode & Web Push alerts with Snooze/Mute. |
+| **3D Family Neighborhood Map** (`/`) | Every relative gets a customizable, rotatable **Three.js 3D house** (free OpenFreeMap vector tiles — no API key needed!). Couples & roommates can share one house, complete **clickable video-game-style radar quests**, discover real nearby spots, and play a **48-landmark US Geo-Radar** scavenger hunt. |
+| **House Theme Songs (MySpace-Style)** | Remember profile songs? Search & preview 30-second clips via the free Apple iTunes Search API (no key required) and attach a theme song to your house — keeps playing smoothly even when exploring **3D Drone View**. |
+| **Quests & Story Prompts** (`/quests`) | Low-pressure cadence: 1 Main Quest & 1 Spotlight Bounty each week, plus a fresh Side Quest every 48 hours across **76 starter templates** designed to draw out real family stories and turn them into Memory Book cards. |
+| **Daily Puzzles & Arcade** (`/games`) | Everyone shares the same **Daily Wordle**, **4×4 Connections**, **Memory Match**, and **Daily Poll**, plus **6 async turn-based games** (Connect 4, Tic-Tac-Toe, Checkers, Word Guess, Trivia Showdown, Charades) and **200+ trivia questions**. |
+| **Private Photo & Story Vault** (`/vault`) | Keep family photos and personal data strictly private: client-side EXIF/GPS stripping, Circle-verified API proxy (zero public links), download & long-press guards, optional watermarks, voice notes, recipes, quote wall, and server-locked Time Capsules. |
+| **Personalized Names & Push Alerts** (`/circles`) | Every member picks what *they* call each relative (`Dad` for you, `Grandpa Joe` for your spouse, `Papaw` for your kids). Includes 365-day persistent invite-only sessions, Senior VIP large-text / audio-hint mode, and Web Push with Snooze & Mute. |
 
 <details>
 <summary><strong>Expand full feature breakdown</strong></summary>
 
-- **Vice 3D Family Map (`/`):**
+- **3D Family Neighborhood Map (`/`):**
   - Sticky live-preview 3D House Customizer (stories, roof style, siding/brick/stone, garage, shutters, yard items, compass rotation, exact placement).
   - Consent-based **Shared Household Homes** — send an **Invite to Share My House** request with push alert & one-tap **Accept & Share / Decline** banner.
-  - Optional **AI House Photo / Street View Matcher** (strictly opt-in; never touches Vault or baby photos) and optional **360° Google Photorealistic 3D Drone View**.
-  - **GTA-style radar missions** (`M` Main Mission, `★` VIP Bounty, `?` Mystery/Trivia, `📷` Photo Op, `🧭` Explore, `S` Side Quest) with dark-radar briefing & **MISSION PASSED!** rewards.
+  - Optional **AI House Photo / Street View Matcher** (strictly opt-in; never touches Vault or family photos) and optional **360° Google Photorealistic 3D Drone View**.
+  - **Interactive radar map quests** (`M` Main Mission, `★` Spotlight Bounty, `?` Mystery/Trivia, `📷` Photo Op, `🧭` Explore, `S` Side Quest) with dark-radar briefing cards & completion rewards.
   - **Real-Place Drops** (OpenStreetMap Overpass + curated fallback), **US Geo-Radar Scavenger Hunt** (48 US landmarks + Family Hunt), **Care Spots**, and permanent **Memorial Ofrendas**.
 - **Quests (`/quests`):**
-  - Auto-scheduled low-guilt cadence: 1 Main Quest & 1 VIP Spotlight weekly + 1 Side Quest every other day (48h).
+  - Auto-scheduled low-guilt rhythm: 1 Main Quest & 1 Spotlight weekly + 1 Side Quest every other day (48h).
   - 76 prompt templates covering `pass_the_story`, `then_vs_now`, `who_said_it`, `light_up_map`, `two_truths`, `geo_guess`, `mystery_sound`, and `family_trivia`.
 - **Games & Trivia (`/games`):**
   - Daily shared Wordle (keyboard + How-to-Play guide), 4×4 Connections, Memory Match & Daily Poll.
   - 6 async multiplayer games (vs. family or Practice Bot), 200+ trivia questions across 11 categories, and custom *"How Well Do You Know Me?"* quizzes.
-- **Private Vault (`/vault`):**
+- **Private Photo & Story Vault (`/vault`):**
   - Client-side EXIF/GPS stripping, private storage backend proxy, `noindex, nofollow, noimageindex`, download & long-press protections, and optional viewer watermarks.
   - Transparent **For You (Family Pulse)** ranking (switchable to chronological **Latest**), audience controls (whole Circle, sub-group, or individuals), and server-locked Time Capsules.
 - **Circles, Auth & Accessibility (`/circles`, `/help`):**
   - Invite-only passwordless Magic Links, **365-day sliding sessions** with dual IndexedDB/`localStorage` restore, and email recovery if cookies are cleared.
   - Host Approval Waiting Room (zero Circle data exposed until approved).
   - Web Push Notifications (iOS 16.4+ & Web) across 10+ events with personalized sender names, **Snooze (1h / 8h / 24h)**, **Mute All / Resume**, and **Send Test Alert**.
-  - Owner-only, budget-capped **AI Studio** (`/ai-studio`) gated by `AI_OWNER_EMAILS` — never sees baby/Vault photos.
   - **Senior VIP Mode** (Large Text, Audio Hints, High Contrast), tooltips & plain-English guides everywhere.
 
 </details>
+
+---
+
+## Privacy-First Family AI (Optional)
+
+Most families lose decades of stories, recipes, and memories inside messy chats. Once your family starts saving text stories, voice notes, quest answers, and recipes inside Family Quest Hub, an **optional, owner-only AI Studio (`/ai-studio`)** lets you do meaningful things with *your own* family history — safely:
+
+| AI Studio Tool *(Already Built)* | What It Creates From Your Family's Stories |
+| :--- | :--- |
+| **Heirloom Memory Book Builder** | Weaves quest answers & stories into organized keepsake book chapters |
+| **Family Radio Episode Generator** | Turns recent highlights into a warm podcast/newsletter-style script |
+| **Voice Story Copilot** | Transcribes & preserves grandparents' voice stories so they're searchable forever |
+| **Custom Family Game Generator** | Builds personalized trivia & guessing games from *your* family's real memories |
+| **Family Gazette Editor** | Compiles a periodic newspaper-style digest of family moments |
+| **Ask the Vault & Recipe Scaler** | Search your archive in plain English (*"What was Grandpa's first car?"*) or scale recipes |
+| **Time Capsule Interviewer** | Writes thoughtful interview prompts for future birthdays, graduations & anniversaries |
+
+**Strict Privacy Guardrails:**
+- **100% opt-in & owner-only:** Completely disabled unless you configure `GEMINI_API_KEY` and list your email in `AI_OWNER_EMAILS`.
+- **Photos never leave the Vault:** Family photos are **never** sent to AI APIs — only text/stories (and optional audio you choose to transcribe inside AI Studio).
+- **Draft-first & budget-capped:** Every output stays private as a draft until the owner publishes it, with hard daily/monthly run and spend caps (`AI_MAX_DAILY_RUNS`, `AI_MONTHLY_BUDGET_USD`).
+- **Coming next on the Roadmap:** Optional **100% local LLM support (Ollama / OpenAI-compatible endpoints)** so families can run every AI heirloom tool offline on their own home server!
 
 ---
 
@@ -168,7 +195,7 @@ flowchart LR
   S -.-> S3["Azure Blob Storage"]
   S -.-> S4["Google Cloud Storage"]
   A -.-> E["Optional: Resend / SMTP\nWeb Push (VAPID)"]
-  A -.-> M["Optional: Street View,\n3D Drone & AI Studio"]
+  A -.-> M["Optional: Street View,\n3D Drone & Family AI Studio"]
 ```
 
 ---
@@ -177,11 +204,14 @@ flowchart LR
 
 We're actively welcoming contributors on everything below — check **[open issues](https://github.com/FultonGeo/family-gamification/issues)** to claim one!
 
-- [x] Vice 3D Family Map with personal rotatable Three.js 3D houses & Porch Music
-- [x] GTA-style clickable map missions, Real-Place Drops & 48-landmark US Geo-Radar hunt
-- [x] Baby-safe Private Vault, daily shared puzzles (Wordle, Connections, Match) & 6 async games
+- [x] 3D Family Neighborhood Map with personal rotatable Three.js 3D houses & House Theme Songs
+- [x] Interactive radar map quests, Real-Place Drops & 48-landmark US Geo-Radar hunt
+- [x] Private Photo & Story Vault, daily shared puzzles (Wordle, Connections, Match) & 6 async games
+- [x] 7 opt-in, privacy-first AI Studio tools for keepsake books, custom trivia & searchable memories
 - [x] Web Push Notifications (iOS 16.4+ & Web) with Snooze / Mute & consent-based shared houses
 - [x] Cloud-agnostic private storage (`local`, `s3`/R2/MinIO, `azure`, `gcs`) & Docker Compose
+- [ ] **Local / self-hosted LLM support (Ollama / OpenAI-compatible API)** for 100% offline Family AI
+- [ ] Printable PDF Heirloom Memory Books & interactive Family History Timelines
 - [ ] Optional MinIO (local S3) profile inside `docker-compose.yml` *(great first issue!)*
 - [ ] One-click deploy configs for Railway, Render & Fly.io
 - [ ] More 3D house yard props (garden, treehouse, basketball hoop, doghouse)
@@ -211,7 +241,7 @@ We're actively welcoming contributors on everything below — check **[open issu
 - **Zero public URLs for family photos:** Every `/api/media/*` request verifies both the `HttpOnly` session cookie and Postgres Circle membership.
 - **No accidental secret leaks:** Server keys stay strictly server-side, `.env.local` is git-ignored, and GitHub Secret Scanning + Push Protection are enabled.
 - **Search-engine blocked:** `public/robots.txt`, `noindex, nofollow, noimageindex` meta & headers, and `Cache-Control: private, no-store`.
-- **Safe external audio:** Porch Music previews are validated strictly against trusted `https://` Apple/iTunes domains (`apple.com`, `mzstatic.com`).
+- **Safe external audio:** House Theme Song previews are validated strictly against trusted `https://` Apple/iTunes domains (`apple.com`, `mzstatic.com`).
 
 Found a security issue? Please report it privately via **[Security Advisories](SECURITY.md)** — never in a public issue.
 

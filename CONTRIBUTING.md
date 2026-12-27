@@ -19,10 +19,10 @@ By participating in this project, you agree to abide by our [Code of Conduct](CO
 ## Core Design Principles
 Please keep these non-negotiables in mind when submitting changes:
 
-1. **Baby-Safe Privacy First:**
+1. **Private Photos & Data First:**
    - Family photos and voice notes must **never** be exposed via public URLs.
    - Always check both the session cookie **and** Postgres `circle_memberships` before returning Circle-scoped data or media.
-   - Never send private Vault/baby photos to AI APIs.
+   - Never send private family Vault photos or personal data to AI APIs.
    - Preserve client-side EXIF/GPS stripping in `ImageUploader.tsx` and `noindex, nofollow, noimageindex` protections.
 2. **Senior- & First-Timer-Friendly:**
    - Prefer generous touch targets (`min-height: 48px` / `tap-target`), clear contrast, and plain-English labels.

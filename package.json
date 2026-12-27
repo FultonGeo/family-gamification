@@ -2,7 +2,7 @@
   "name": "family-gamification",
   "version": "0.1.0",
   "private": true,
-  "description": "An invite-only, baby-safe family PWA with a Vice 3D house map, GTA-style missions, Porch Music, daily puzzles, private Vault & push alerts.",
+  "description": "An invite-only, self-hostable family PWA blending classic & modern social fun: 3D house map, MySpace-style theme songs, clickable map quests, daily games, private photo Vault & optional family AI.",
   "license": "MIT",
   "repository": {
     "type": "git",
