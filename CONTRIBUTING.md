@@ -4,6 +4,9 @@ First off — **thank you for being here!** Whether this is your **very first op
 
 By participating in this project, you agree to abide by our [Code of Conduct](CODE_OF_CONDUCT.md).
 
+## Contribution Licensing
+By submitting a pull request, issue, or other contribution to this repository, you agree that your contribution is licensed under the [Elastic License 2.0 (ELv2)](LICENSE) and you grant the copyright holder (FultonGeo) a perpetual, worldwide, non-exclusive, royalty-free, irrevocable license to use, modify, sublicense, distribute, and offer your contribution as part of any hosted or commercial version of Family Quest Hub. You also confirm that you have the right to grant this license.
+
 ---
 
 ## Ways to Contribute

@@ -55,7 +55,7 @@ const FAQS = [
   },
   {
     q: "How do I see our personal 3D house on the Vice 3D map — and the real Google 3D Drone View?",
-    a: "On the Vice 3D Map, zoom in past street level to see everyone's true rotatable Three.js 3D house (matched from your photo or Auto Street View with real stories, roof shape, brick/siding, garage & glowing windows). For the full photorealistic view, tap '🚁 Real 3D Drone View' on anyone's home (or the 🚁 icon in Family) to launch a 360° Google Earth 3D drone orbit around their actual house, yard, and neighborhood!",
+    a: "On the Vice 3D Map, zoom in past street level to see everyone's true rotatable Three.js 3D house (matched from your uploaded house photo with real stories, roof shape, brick/siding, garage & glowing windows). For the full photorealistic view, tap '🚁 Real 3D Drone View' on anyone's home (or the 🚁 icon in Family) to launch a 360° Google Earth 3D drone orbit around their actual house, yard, and neighborhood!",
   },
   {
     q: "What are the pulsing M, ★, ?, 📷, and S icons on the map?",
@@ -75,7 +75,7 @@ const FAQS = [
   },
   {
     q: "Why don't I need a password to sign in?",
-    a: "Passwords are hard to remember and easy to lose. We use one-tap Magic Links sent to your email (or a personal one-tap link your Circle Host texts you) so grandparents and parents can log in effortlessly.",
+    a: "Passwords are hard to remember and easy to lose. We use one-tap Magic Links sent to your email so grandparents and parents can sign in effortlessly.",
   },
   {
     q: "How do I put this on my iPhone, iPad, or Android like a real app?",
@@ -106,8 +106,16 @@ const FAQS = [
     a: "Yes! Head to the Circles tab and tap 'Create a New Circle'. Each Circle has completely isolated feeds, photos, games, maps, and invite codes.",
   },
   {
+    q: "How do family invites and Host Approval work?",
+    a: "In the Circles tab, you can optionally pick who someone is to you (like Dad or Sister) and enter their name, then tap Share or Copy Invite Link. When they open it, those fields are pre-filled (they can still change them), they enter their email, and once they tap their sign-in link they wait in a private lobby until the host taps Approve in Circles.",
+  },
+  {
+    q: "What is 'Show Completed Quests', and how do I customize quest timers or features?",
+    a: "Quests stay active for 1 week (7 days) by default before moving into the Completed Quests archive, and late entries remain welcome by default so nobody misses out. Circle hosts can tap the Settings gear icon (or open /settings) to customize quest durations, late-entry rules, archive retention, XP goals, privacy options, and turn optional map features on or off.",
+  },
+  {
     q: "Does the app ever send our baby photos to AI?",
-    a: "Never. Your private Vault & baby photos are strictly excluded from all AI features and AI Studio only processes text (or an optional voice note chosen by the host). The only photo AI feature is strictly opt-in inside 'My Home → Build 3D' if you explicitly upload an exterior photo of your house (or Street View screenshot) to match your 3D house model.",
+    a: "Never. Your private Vault & baby photos are strictly excluded from all AI features and AI Studio only processes text (or an optional voice note chosen by the host). The only photo AI feature is strictly opt-in inside 'My Home → Build 3D' if you explicitly upload an exterior photo of your house to match your 3D house model.",
   },
 ];
 
@@ -164,7 +172,7 @@ export default function HelpPrivacyPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
             <div className="rounded-2xl bg-[#ECFDF5] border border-[#A7F3D0] p-3.5 space-y-1">
               <Server className="w-5 h-5 text-[#1E6B52]" />
-              <p className="font-extrabold text-[#14532D]">Your Own Private Google Storage</p>
+              <p className="font-extrabold text-[#14532D]">Your Own Private Storage</p>
               <p className="text-[#166534] leading-snug">
                 Saved to your family&apos;s private encrypted media storage (local server, AWS S3 / R2 / MinIO, Azure Blob, or Google Cloud Storage). No public links ever exist.
               </p>
@@ -217,7 +225,7 @@ export default function HelpPrivacyPage() {
               { icon: ScrollText, label: "Quests", desc: "Low-pressure weekly memory prompts, baby milestones, micro-hunts & 75+ starter ideas." },
               { icon: Gamepad2, label: "Games", desc: "Daily Wordle, Connections & Memory Match, 6 turn-based games & 200+ trivia questions." },
               { icon: BookHeart, label: "Vault", desc: "Private feed with photos, voice notes, Recipe Book, Quote Wall, Time Capsules & Gazette." },
-              { icon: Users, label: "Circles", desc: "Your Level & Badges, invite QR codes, one-tap text links, and Accessibility toggles." },
+              { icon: Users, label: "Circles", desc: "Your Level & Badges, personalized invite links with host approval, Circle Admin Settings, and Accessibility toggles." },
             ].map(({ icon: Icon, label, desc }) => (
               <div key={label} className="flex items-start gap-3 rounded-2xl bg-[#FBF9F5] border border-[#E6DDD0] p-3">
                 <div className="w-9 h-9 rounded-xl bg-white border border-[#E6DDD0] text-[#C2410C] flex items-center justify-center shrink-0">

@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { assertCircleMember, getCurrentUserFromRequest } from "@/lib/auth";
 import { query } from "@/lib/db";
+import { loadCircleSettings } from "@/lib/circle-settings-server";
 import { applyViewerName, loadViewerRelationshipMap } from "@/lib/relationships-server";
 
 export const dynamic = "force-dynamic";
@@ -39,7 +40,10 @@ export async function GET(
   const membership = await assertCircleMember(user.id, circleId);
   if (!membership) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-  const relMap = await loadViewerRelationshipMap(circleId, user.id);
+  const [relMap, circleSettings] = await Promise.all([
+    loadViewerRelationshipMap(circleId, user.id),
+    loadCircleSettings(circleId),
+  ]);
 
   const subsRes = await query(
     `SELECT s.id, s.user_id, s.submission_kind, s.payload, s.is_revealed, s.created_at,
@@ -182,5 +186,6 @@ export async function GET(
       hasMyVote,
       canRevealSecrets,
     },
+    allowLateSubmissions: circleSettings.allowLateQuestSubmissions,
   });
 }

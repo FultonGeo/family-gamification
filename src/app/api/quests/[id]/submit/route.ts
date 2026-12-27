@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { assertCircleMember, getCurrentUserFromRequest } from "@/lib/auth";
 import { query } from "@/lib/db";
+import { loadCircleSettings } from "@/lib/circle-settings-server";
 import { awardXp, touchCircleStreak } from "@/lib/gamification";
 import { sendPushToCircle } from "@/lib/push";
 
@@ -31,6 +32,16 @@ export async function POST(
   const circleId = String(q.circle_id);
   const membership = await assertCircleMember(user.id, circleId);
   if (!membership) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+  if (String(q.status) !== "active") {
+    const circleSettings = await loadCircleSettings(circleId);
+    if (!circleSettings.allowLateQuestSubmissions) {
+      return NextResponse.json(
+        { error: "This quest has ended and is now view-only." },
+        { status: 400 }
+      );
+    }
+  }
 
   const gameType = String(q.game_type);
   const meta = (q.metadata || {}) as Record<string, unknown>;

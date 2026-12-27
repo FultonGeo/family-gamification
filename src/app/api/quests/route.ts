@@ -3,6 +3,7 @@ import { z } from "zod";
 import { assertCircleMember, getCurrentUserFromRequest } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { ensureScheduledQuests } from "@/lib/quest-scheduler";
+import { loadCircleSettings } from "@/lib/circle-settings-server";
 import { applyViewerName, loadViewerRelationshipMap } from "@/lib/relationships-server";
 import { sendPushToCircle } from "@/lib/push";
 
@@ -21,10 +22,11 @@ export async function GET(req: NextRequest) {
 
   const relMap = await loadViewerRelationshipMap(circleId, user.id);
 
-  // Automatically archive expired quests & keep fresh weekly & every-other-day quests scheduled
+  // Automatically archive expired quests & keep fresh quests scheduled per Circle settings
   await ensureScheduledQuests(circleId).catch((err) =>
     console.warn("quest scheduler warning:", err)
   );
+  const circleSettings = await loadCircleSettings(circleId);
 
   const qRes = await query(
     `SELECT q.id, q.circle_id, q.template_id, q.quest_type, q.game_type, q.title,
@@ -39,10 +41,15 @@ export async function GET(req: NextRequest) {
        FROM quests q
        LEFT JOIN users tu ON tu.id = q.target_user_id
       WHERE q.circle_id = $1
+        AND (
+          q.status = 'active'
+          OR $3::int = 0
+          OR COALESCE(q.expires_at, q.created_at) >= now() - make_interval(days => $3::int)
+        )
       ORDER BY CASE WHEN q.status = 'active' THEN 0 ELSE 1 END,
                CASE q.quest_type WHEN 'bounty' THEN 0 WHEN 'main' THEN 1 ELSE 2 END,
                q.created_at DESC`,
-    [circleId, user.id]
+    [circleId, user.id, circleSettings.completedQuestRetentionDays]
   );
 
   // Strip secret game fields from list view too so Curiosity-Gap holds
@@ -95,7 +102,7 @@ export async function GET(req: NextRequest) {
     }));
   }
 
-  return NextResponse.json({ quests, templates });
+  return NextResponse.json({ quests, templates, circleSettings });
 }
 
 const createQuestSchema = z.object({
@@ -134,12 +141,21 @@ export async function POST(req: NextRequest) {
   const membership = await assertCircleMember(user.id, d.circleId);
   if (!membership) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
+  const circleSettings = await loadCircleSettings(d.circleId);
+  const isHost = membership.role === "owner" || membership.role === "admin";
+  if (!circleSettings.allowMembersToCreateQuests && !isHost) {
+    return NextResponse.json(
+      { error: "Only the Circle host can create new quests in this Circle." },
+      { status: 403 }
+    );
+  }
+
   let questType = d.questType || "side";
   let gameType = d.gameType || "pass_the_story";
   let title = d.title || "";
   let promptText = d.promptText || "";
   let xpReward = d.xpReward || 75;
-  let durationHours = d.durationHours || 168;
+  let durationHours = d.durationHours;
 
   if (d.templateId) {
     const tRes = await query("SELECT * FROM quest_templates WHERE id = $1 LIMIT 1", [d.templateId]);
@@ -150,7 +166,15 @@ export async function POST(req: NextRequest) {
     title = d.title || String(t.title);
     promptText = d.promptText || String(t.prompt_text);
     xpReward = d.xpReward || Number(t.xp_reward);
-    durationHours = d.durationHours || Number(t.duration_hours);
+  }
+
+  if (!durationHours) {
+    durationHours =
+      (questType === "main"
+        ? circleSettings.mainQuestDurationDays
+        : questType === "bounty"
+        ? circleSettings.bountyDurationDays
+        : circleSettings.sideQuestDurationDays) * 24;
   }
 
   if (!title.trim() || !promptText.trim()) {

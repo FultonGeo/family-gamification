@@ -62,7 +62,7 @@ export function WelcomeTour({ open, onClose, firstName, audioHints = false }: We
       {
         target: "tab-circles",
         title: "Circles",
-        body: "Manage family members, invites and QR codes, badges, and accessibility settings.",
+        body: "Manage family members, personalized invite links, badges, Circle Admin Settings, and accessibility settings.",
       },
       {
         target: "streak",

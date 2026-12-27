@@ -1,4 +1,5 @@
 import type { HomeCustomization } from "./home-customizer";
+import type { CircleSettings } from "./circle-settings";
 
 export interface AvatarConfig {
   bg: string;
@@ -55,6 +56,7 @@ export interface CircleSummary {
   role: string;
   relationshipLabel: string;
   memberCount: number;
+  settings?: CircleSettings;
   createdAt: string;
 }
 

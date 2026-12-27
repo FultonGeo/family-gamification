@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ensureCircleSettingsSchema } from "@/lib/circle-settings-server";
 import { query } from "@/lib/db";
+import { sendPushToCircle, sendPushToCircleHosts } from "@/lib/push";
 import { looksLikeEmailName } from "@/lib/relationships";
 import {
   attachSessionCookie,
@@ -16,16 +18,20 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    await ensureCircleSettingsSchema();
+
     const tokenHash = hashToken(token);
     const linkRes = await query<{
       id: string;
       email: string;
       display_name: string | null;
       invite_token: string | null;
+      relationship_label: string | null;
+      invited_by_user_id: string | null;
       used_at: string | null;
       expires_at: string;
     }>(
-      `SELECT id, email, display_name, invite_token, used_at, expires_at
+      `SELECT id, email, display_name, invite_token, relationship_label, invited_by_user_id, used_at, expires_at
          FROM auth_magic_links
         WHERE token_hash = $1
         LIMIT 1`,
@@ -77,19 +83,91 @@ export async function GET(req: NextRequest) {
     // Join invited circle if invite token was carried (respect Host approval Waiting Room!)
     let joinedCircleId: string | null = null;
     if (link.invite_token) {
-      const circleRes = await query<{ id: string; require_approval: boolean }>(
-        "SELECT id, COALESCE(require_approval, true) AS require_approval FROM circles WHERE invite_token = $1 LIMIT 1",
+      const circleRes = await query<{ id: string; name: string; require_approval: boolean }>(
+        "SELECT id, name, COALESCE(require_approval, true) AS require_approval FROM circles WHERE invite_token = $1 LIMIT 1",
         [link.invite_token]
       );
       if (circleRes.rows[0]) {
         joinedCircleId = circleRes.rows[0].id;
+        const circleName = String(circleRes.rows[0].name);
         const initialStatus = circleRes.rows[0].require_approval ? "pending" : "approved";
+        const relLabel = link.relationship_label?.trim() || "Family Member";
+
+        const existingMem = await query<{ status: string }>(
+          "SELECT COALESCE(status, 'approved') AS status FROM circle_memberships WHERE circle_id = $1 AND user_id = $2 LIMIT 1",
+          [joinedCircleId, userId]
+        );
+        const wasAlreadyMember = Boolean(existingMem.rows[0]);
+
         await query(
           `INSERT INTO circle_memberships (circle_id, user_id, relationship_label, role, status)
-           VALUES ($1, $2, 'Family Member', 'member', $3)
-           ON CONFLICT (circle_id, user_id) DO NOTHING`,
-          [joinedCircleId, userId, initialStatus]
+           VALUES ($1, $2, $3, 'member', $4)
+           ON CONFLICT (circle_id, user_id) DO UPDATE SET
+             relationship_label = CASE
+               WHEN circle_memberships.status = 'pending' AND $3 <> 'Family Member' THEN $3
+               ELSE circle_memberships.relationship_label
+             END`,
+          [joinedCircleId, userId, relLabel, initialStatus]
         );
+
+        // Auto-populate the inviter's personal relationship label for this newcomer
+        if (link.invited_by_user_id && link.invited_by_user_id !== userId && relLabel !== "Family Member") {
+          try {
+            const inviterCheck = await query<{ id: string }>(
+              `SELECT user_id AS id
+                 FROM circle_memberships
+                WHERE circle_id = $1 AND user_id = $2 AND COALESCE(status, 'approved') = 'approved'
+                LIMIT 1`,
+              [joinedCircleId, link.invited_by_user_id]
+            );
+            if (inviterCheck.rows[0]) {
+              await query(
+                `INSERT INTO user_relationships (circle_id, viewer_user_id, target_user_id, relationship_type)
+                 VALUES ($1, $2, $3, $4)
+                 ON CONFLICT (circle_id, viewer_user_id, target_user_id) DO NOTHING`,
+                [joinedCircleId, link.invited_by_user_id, userId, relLabel]
+              );
+            }
+          } catch {
+            // Optional enhancement — ignore if table unavailable
+          }
+        }
+
+        if (!wasAlreadyMember) {
+          const joinerName =
+            cleanedInviteName ||
+            link.email
+              .split("@")[0]
+              .replace(/[._-]+/g, " ")
+              .replace(/\b\w/g, (c) => c.toUpperCase());
+          if (initialStatus === "pending") {
+            await sendPushToCircleHosts({
+              circleId: joinedCircleId,
+              excludeUserId: userId,
+              actorUserId: userId,
+              actorBaseName: joinerName,
+              buildPayload: (name) => ({
+                title: `🛡️ ${name} asked to join ${circleName}`,
+                body: "Tap Circles to approve their request.",
+                url: "/circles",
+                tag: `fqh-join-${joinedCircleId}`,
+              }),
+            }).catch(() => {});
+          } else {
+            await sendPushToCircle({
+              circleId: joinedCircleId,
+              excludeUserId: userId,
+              actorUserId: userId,
+              actorBaseName: joinerName,
+              buildPayload: (name) => ({
+                title: `🎉 ${name} joined ${circleName}!`,
+                body: "Tap to welcome them and pick who they are to you.",
+                url: "/circles",
+                tag: `fqh-join-${joinedCircleId}`,
+              }),
+            }).catch(() => {});
+          }
+        }
       }
     }
 

@@ -20,9 +20,6 @@ const bodySchema = z.object({
   photoUrl: z.string().max(400).optional(),
   imageBase64: z.string().max(6_000_000).optional(),
   mimeType: z.string().max(40).optional(),
-  useStreetView: z.boolean().optional(),
-  lat: z.number().min(-85).max(85).optional(),
-  lng: z.number().min(-180).max(180).optional(),
 });
 
 const ALLOWED_MIMES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
@@ -48,7 +45,7 @@ const VALID_VEHICLES = new Set(["suv", "sports", "pickup", "convertible", "van",
 const VALID_YARD = new Set(YARD_ITEMS.map((y) => y.id));
 
 const ANALYZE_PROMPT = `You are an architectural analyzer for a family 3D map app.
-Examine this exterior house photo or Street View image and extract the closest stylized 3D house blueprint.
+Examine this exterior house photo and extract the closest stylized 3D house blueprint.
 Return ONLY valid JSON with these exact keys:
 {
   "houseStyle": "craftsman" | "cottage" | "villa" | "cabin" | "townhouse" | "bungalow" | "treehouse",
@@ -86,95 +83,9 @@ export async function POST(req: NextRequest) {
 
   let imgBuffer: Buffer | null = null;
   let mimeType = "image/jpeg";
-  let detectedBearingDeg: number | null = null;
 
-  // Mode A: Auto Google Street View (when GOOGLE_MAPS_API_KEY is configured)
-  if (d.useStreetView) {
-    const lat = d.lat ?? user.lat;
-    const lng = d.lng ?? user.lng;
-    if (lat === null || lat === undefined || lng === null || lng === undefined) {
-      return NextResponse.json(
-        { error: "Save your street address in the Address tab first!" },
-        { status: 400 }
-      );
-    }
-    const streetViewUrl = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lng}`;
-    const mapsKey = process.env.GOOGLE_MAPS_API_KEY?.trim();
-    if (!mapsKey) {
-      return NextResponse.json({
-        ok: false,
-        needsPhotoUpload: true,
-        streetViewUrl,
-        message:
-          "Auto Street View fetch needs a Google Maps API key — tap Open Street View to snap a quick screenshot or upload any exterior photo of your house!",
-      });
-    }
-    try {
-      const svRes = await fetch(
-        `https://maps.googleapis.com/maps/api/streetview?size=640x480&location=${encodeURIComponent(
-          `${lat},${lng}`
-        )}&fov=80&pitch=5&key=${encodeURIComponent(mapsKey)}`,
-        { signal: AbortSignal.timeout(7000) }
-      );
-      if (!svRes.ok) {
-        return NextResponse.json({
-          ok: false,
-          needsPhotoUpload: true,
-          streetViewUrl,
-          message:
-            "Street View image couldn't be fetched for this spot. Upload a photo or Street View screenshot instead!",
-        });
-      }
-      imgBuffer = Buffer.from(await svRes.arrayBuffer());
-      mimeType = "image/jpeg";
-
-      // Auto-detect compass direction from house toward the Street View camera!
-      try {
-        const metaRes = await fetch(
-          `https://maps.googleapis.com/maps/api/streetview/metadata?location=${encodeURIComponent(
-            `${lat},${lng}`
-          )}&key=${encodeURIComponent(mapsKey)}`,
-          { signal: AbortSignal.timeout(4000) }
-        );
-        if (metaRes.ok) {
-          const meta = (await metaRes.json()) as {
-            status?: string;
-            location?: { lat?: number; lng?: number };
-          };
-          const svLat = meta.location?.lat;
-          const svLng = meta.location?.lng;
-          if (
-            meta.status === "OK" &&
-            typeof svLat === "number" &&
-            typeof svLng === "number" &&
-            (Math.abs(svLat - lat) > 0.00001 || Math.abs(svLng - lng) > 0.00001)
-          ) {
-            const toRad = (deg: number) => (deg * Math.PI) / 180;
-            const dLng = toRad(svLng - lng);
-            const phi1 = toRad(lat);
-            const phi2 = toRad(svLat);
-            const y = Math.sin(dLng) * Math.cos(phi2);
-            const x =
-              Math.cos(phi1) * Math.sin(phi2) -
-              Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLng);
-            detectedBearingDeg = ((Math.round((Math.atan2(y, x) * 180) / Math.PI) % 360) + 360) % 360;
-          }
-        }
-      } catch {
-        // Optional hint — ignore metadata failure
-      }
-    } catch {
-      return NextResponse.json({
-        ok: false,
-        needsPhotoUpload: true,
-        streetViewUrl,
-        message:
-          "Timed out fetching Street View. Upload a photo or Street View screenshot instead!",
-      });
-    }
-  }
-  // Mode B: Direct base64 photo/screenshot from browser
-  else if (d.imageBase64) {
+  // Mode A: Direct base64 photo from browser
+  if (d.imageBase64) {
     const cleanMime = (d.mimeType || "image/jpeg").split(";")[0].trim().toLowerCase();
     if (!ALLOWED_MIMES.has(cleanMime)) {
       return NextResponse.json(
@@ -213,7 +124,7 @@ export async function POST(req: NextRequest) {
     mimeType = media.contentType.split(";")[0].trim().toLowerCase();
   } else {
     return NextResponse.json(
-      { error: "Upload a house photo, Street View screenshot, or choose Auto Street View." },
+      { error: "Please upload an exterior house photo to analyze." },
       { status: 400 }
     );
   }
@@ -283,10 +194,7 @@ export async function POST(req: NextRequest) {
       ? (String(aiData.houseStyle) as HouseStyle)
       : "craftsman";
 
-    const blueprint = normalizeHouseBlueprint(
-      detectedBearingDeg !== null ? { ...aiData, rotationDeg: detectedBearingDeg } : aiData,
-      houseStyle
-    );
+    const blueprint = normalizeHouseBlueprint(aiData, houseStyle);
     const yardItems = Array.isArray(aiData.yardItems)
       ? aiData.yardItems
           .map(String)

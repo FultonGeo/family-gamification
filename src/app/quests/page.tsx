@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   Sparkles,
   Crown,
@@ -10,11 +11,13 @@ import {
   X,
   Trophy,
   Search,
+  Settings,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { useApp } from "@/components/AppContext";
 import { QuestGameModal } from "@/components/QuestGameCard";
 import { InfoTip } from "@/components/InfoTip";
+import { normalizeCircleSettings, type CircleSettings } from "@/lib/circle-settings";
 import type { QuestListItem } from "@/lib/types";
 
 interface QuestTemplate {
@@ -41,6 +44,10 @@ const GAME_LABELS: Record<string, string> = {
 
 export default function QuestLogPage() {
   const { activeCircle, showToast } = useApp();
+  const isHost = activeCircle?.role === "owner" || activeCircle?.role === "admin";
+  const [circleSettings, setCircleSettings] = useState<CircleSettings>(() =>
+    normalizeCircleSettings(activeCircle?.settings)
+  );
   const [quests, setQuests] = useState<QuestListItem[]>([]);
   const [templates, setTemplates] = useState<QuestTemplate[]>([]);
   const [loading, setLoading] = useState(true);
@@ -54,7 +61,9 @@ export default function QuestLogPage() {
   const [customTitle, setCustomTitle] = useState("");
   const [customPrompt, setCustomPrompt] = useState("");
   const [customXp, setCustomXp] = useState(100);
-  const [showCompleted, setShowCompleted] = useState(false);
+  const [showCompleted, setShowCompleted] = useState(() =>
+    normalizeCircleSettings(activeCircle?.settings).showCompletedQuestsByDefault
+  );
 
   const loadQuests = useCallback(async () => {
     if (!activeCircle) return;
@@ -68,6 +77,11 @@ export default function QuestLogPage() {
       const data = await res.json();
       setQuests(data.quests || []);
       setTemplates(data.templates || []);
+      if (data.circleSettings) {
+        const norm = normalizeCircleSettings(data.circleSettings);
+        setCircleSettings(norm);
+        if (norm.showCompletedQuestsByDefault) setShowCompleted(true);
+      }
     } finally {
       setLoading(false);
     }
@@ -104,7 +118,12 @@ export default function QuestLogPage() {
         title: customTitle.trim(),
         promptText: customPrompt.trim(),
         xpReward: customXp,
-        durationHours: customType === "side" ? 96 : 168,
+        durationHours:
+          (customType === "main"
+            ? circleSettings.mainQuestDurationDays
+            : customType === "bounty"
+            ? circleSettings.bountyDurationDays
+            : circleSettings.sideQuestDurationDays) * 24,
       }),
     });
     if (res.ok) {
@@ -191,33 +210,57 @@ export default function QuestLogPage() {
               ]}
             />
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={() => {
-                setCustomType("side");
-                setShowCustomModal(true);
-              }}
-              className="tap-target rounded-2xl bg-[#C2410C] hover:bg-[#9A3412] text-white font-extrabold px-3.5 py-2 text-xs flex items-center gap-1.5"
-            >
-              <Plus className="w-4 h-4" />
-              Create Quest
-            </button>
-            <button
-              onClick={() => setShowPicker(true)}
-              className="tap-target rounded-2xl bg-[#231F1D] text-white font-extrabold px-3.5 py-2 text-xs flex items-center gap-1.5"
-            >
-              <Sparkles className="w-4 h-4 text-[#FCD34D]" />
-              Library ({templates.length || 76})
-            </button>
-          </div>
+          {(circleSettings.allowMembersToCreateQuests || isHost) && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={() => {
+                  setCustomType("side");
+                  setShowCustomModal(true);
+                }}
+                className="tap-target rounded-2xl bg-[#C2410C] hover:bg-[#9A3412] text-white font-extrabold px-3.5 py-2 text-xs flex items-center gap-1.5"
+              >
+                <Plus className="w-4 h-4" />
+                Create Quest
+              </button>
+              <button
+                onClick={() => setShowPicker(true)}
+                className="tap-target rounded-2xl bg-[#231F1D] text-white font-extrabold px-3.5 py-2 text-xs flex items-center gap-1.5"
+              >
+                <Sparkles className="w-4 h-4 text-[#FCD34D]" />
+                Library ({templates.length || 76})
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Auto-Schedule Cadence Pill */}
-        <div className="rounded-2xl bg-[#FFFBEB] border border-[#FCD34D] px-3.5 py-2.5 text-xs font-semibold text-[#78350F] flex items-start gap-2">
-          <Sparkles className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
-          <span>
-            <strong>Auto-Scheduled:</strong> 1 Main Quest &amp; 1 VIP Bounty weekly • Fresh Side Quest every other day. Low-pressure family rhythm — no daily guilt!
-          </span>
+        <div className="rounded-2xl bg-[#FFFBEB] border border-[#FCD34D] px-3.5 py-2.5 text-xs font-semibold text-[#78350F] flex items-start justify-between gap-2">
+          <div className="flex items-start gap-2">
+            <Sparkles className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
+            <span>
+              {circleSettings.autoScheduleQuests ? (
+                <>
+                  <strong>Auto-Scheduled:</strong> Main Quests &amp; VIP Bounties stay active for{" "}
+                  {circleSettings.mainQuestDurationDays}d • Side Quests stay active for{" "}
+                  {circleSettings.sideQuestDurationDays}d (new one every{" "}
+                  {circleSettings.sideQuestCadenceDays}d).
+                </>
+              ) : (
+                <>
+                  <strong>Auto-scheduling is off</strong> — launch quests anytime from the Library or Create Quest.
+                </>
+              )}
+            </span>
+          </div>
+          {isHost && (
+            <Link
+              href="/settings"
+              className="shrink-0 inline-flex items-center gap-1 font-extrabold text-[#9A3412] hover:underline whitespace-nowrap"
+            >
+              <Settings className="w-3.5 h-3.5" />
+              Settings
+            </Link>
+          )}
         </div>
 
         {loading && <p className="text-center py-8 text-[#5C5550]">Loading quests...</p>}
@@ -229,16 +272,18 @@ export default function QuestLogPage() {
               <Crown className="w-5 h-5 text-[#B45309]" />
               Dad &amp; VIP Spotlights
             </h2>
-            <button
-              onClick={() => {
-                setCustomType("bounty");
-                setCustomXp(150);
-                setShowCustomModal(true);
-              }}
-              className="text-xs font-extrabold text-[#9A3412] underline tap-target px-2"
-            >
-              + Post Bounty
-            </button>
+            {(circleSettings.allowMembersToCreateQuests || isHost) && (
+              <button
+                onClick={() => {
+                  setCustomType("bounty");
+                  setCustomXp(150);
+                  setShowCustomModal(true);
+                }}
+                className="text-xs font-extrabold text-[#9A3412] underline tap-target px-2"
+              >
+                + Post Bounty
+              </button>
+            )}
           </div>
           {bounties.length === 0 ? (
             <p className="fqh-card p-4 text-sm text-[#5C5550]">
@@ -287,14 +332,20 @@ export default function QuestLogPage() {
 
         {/* Completed Quests Archive */}
         {completedQuests.length > 0 && (
-          <section className="space-y-3 pt-2">
-            <button
-              type="button"
-              onClick={() => setShowCompleted((v) => !v)}
-              className="text-sm font-extrabold text-[#5C5550] underline tap-target px-1"
-            >
-              {showCompleted ? "Hide" : "Show"} Completed Quests ({completedQuests.length})
-            </button>
+          <section className="space-y-2.5 pt-2">
+            <div>
+              <button
+                type="button"
+                onClick={() => setShowCompleted((v) => !v)}
+                className="text-sm font-extrabold text-[#5C5550] underline tap-target px-1"
+              >
+                {showCompleted ? "Hide" : "Show"} Completed Quests ({completedQuests.length})
+              </button>
+              <p className="text-xs text-[#5C5550] px-1">
+                Quests move here once their active timer ends — you can still open them to view answers
+                {circleSettings.allowLateQuestSubmissions ? " or submit a late entry" : ""}.
+              </p>
+            </div>
             {showCompleted && (
               <div className="space-y-3 opacity-90">
                 {completedQuests.map((q) => renderCard(q, "border-l-stone-400"))}

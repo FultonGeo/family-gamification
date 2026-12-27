@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { X, Check, MapPin, Lock, Sparkles, Home, Camera, ExternalLink, Music, Play, Square, Search } from "lucide-react";
+import { X, Check, MapPin, Lock, Sparkles, Home, Camera, Music, Play, Square, Search } from "lucide-react";
 import { useApp } from "./AppContext";
 import { House3DScene } from "./House3DScene";
 import { ImageUploader } from "./ImageUploader";
@@ -76,10 +76,9 @@ export function HomeCustomizerModal({
   );
   const [saving, setSaving] = useState(false);
 
-  // AI Photo / Street View Builder State
+  // AI Photo Builder State
   const [scanning, setScanning] = useState(false);
   const [aiStatusMsg, setAiStatusMsg] = useState<string | null>(null);
-  const [streetViewLink, setStreetViewLink] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // iTunes House Theme Song Search State
@@ -233,11 +232,6 @@ export function HomeCustomizerModal({
       const norm = normalizeHomeCustomization(user.homeCustomization);
       setCustom(norm);
       setAiStatusMsg(norm.blueprint?.aiSummary || null);
-      setStreetViewLink(
-        user.lat !== null && user.lng !== null
-          ? `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${user.lat},${user.lng}`
-          : null
-      );
       if (!user.homeAddress && !user.sharedHomeHostId) setTab("address");
       else setTab("design");
     }
@@ -341,37 +335,6 @@ export function HomeCustomizerModal({
     } catch (err) {
       setAiStatusMsg(err instanceof Error ? err.message : "Could not scan photo.");
       showToast(err instanceof Error ? err.message : "Could not scan photo.");
-    } finally {
-      setScanning(false);
-    }
-  };
-
-  const handleTryStreetView = async () => {
-    setScanning(true);
-    setAiStatusMsg("Checking Google Street View...");
-    try {
-      const res = await fetch("/api/homes/analyze-photo", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          circleId: activeCircle?.id,
-          useStreetView: true,
-          lat: user.lat ?? undefined,
-          lng: user.lng ?? undefined,
-        }),
-      });
-      const data = await res.json();
-      if (data.streetViewUrl) setStreetViewLink(data.streetViewUrl);
-      if (data.needsPhotoUpload) {
-        setAiStatusMsg(data.message);
-        return;
-      }
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Street View scan failed");
-      }
-      applyAiResult(data);
-    } catch (err) {
-      setAiStatusMsg(err instanceof Error ? err.message : "Could not fetch Street View.");
     } finally {
       setScanning(false);
     }
@@ -639,13 +602,13 @@ export function HomeCustomizerModal({
         {/* TAB 2: AI PHOTO SCAN + FULL 3D ARCHITECTURAL BUILDER */}
         {tab === "design" && (
           <div className="space-y-4">
-            {/* ✨ AI Photo / Street View Auto-Builder */}
+            {/* ✨ AI Photo Auto-Builder */}
             <div className="rounded-2xl bg-gradient-to-br from-[#2B1055] to-[#4C1D5F] text-white border-2 border-[#F472B6]/60 p-3.5 space-y-2.5 shadow-md">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <p className="text-xs font-extrabold flex items-center gap-1.5 text-[#FCD34D]">
                     <Sparkles className="w-4 h-4" />
-                    Auto-Build 3D House from Photo or Street View
+                    Auto-Build 3D House from a Photo
                   </p>
                   <p className="text-[11px] text-white/80 mt-0.5">
                     Matches your stories, brick/siding, roof shape, exact colors, garage &amp; yard automatically!
@@ -669,7 +632,7 @@ export function HomeCustomizerModal({
                   className="min-h-[38px] px-3 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] text-[#1A1430] text-xs font-extrabold flex items-center gap-1.5 disabled:opacity-60"
                 >
                   <Camera className="w-4 h-4" />
-                  {scanning ? "Scanning..." : "Upload Photo / Screenshot"}
+                  {scanning ? "Scanning..." : "Upload House Photo"}
                 </button>
                 {custom.housePhotoUrl && (
                   <button
@@ -680,25 +643,6 @@ export function HomeCustomizerModal({
                   >
                     Scan Saved Photo
                   </button>
-                )}
-                <button
-                  type="button"
-                  disabled={scanning}
-                  onClick={handleTryStreetView}
-                  className="min-h-[38px] px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold border border-white/25 disabled:opacity-60"
-                >
-                  Auto Street View
-                </button>
-                {streetViewLink && (
-                  <a
-                    href={streetViewLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[38px] px-3 rounded-xl bg-[#EC4899]/80 hover:bg-[#EC4899] text-white text-xs font-bold inline-flex items-center gap-1"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    Open Street View
-                  </a>
                 )}
               </div>
 

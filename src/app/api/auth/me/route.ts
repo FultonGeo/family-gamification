@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { isAiOwnerEmail } from "@/lib/ai-guard";
 import { getCurrentUserFromRequest, renewSessionIfNeeded } from "@/lib/auth";
 import { getUserBadgeIds } from "@/lib/badges";
+import { normalizeCircleSettings } from "@/lib/circle-settings";
+import { ensureCircleSettingsSchema } from "@/lib/circle-settings-server";
 import { query } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -15,10 +17,12 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  await ensureCircleSettingsSchema();
+
   const [circlesRes, pendingRes, unlockedBadges] = await Promise.all([
     query(
       `SELECT c.id, c.name, c.circle_type, c.invite_token, c.streak_weeks, c.streak_shields,
-              c.created_at, cm.role, cm.relationship_label,
+              c.settings, c.created_at, cm.role, cm.relationship_label,
               (SELECT count(*)::int FROM circle_memberships cm2 WHERE cm2.circle_id = c.id AND COALESCE(cm2.status, 'approved') = 'approved') AS member_count
          FROM circles c
          JOIN circle_memberships cm ON cm.circle_id = c.id
@@ -47,6 +51,7 @@ export async function GET(req: NextRequest) {
     role: String(r.role),
     relationshipLabel: String(r.relationship_label),
     memberCount: Number(r.member_count || 1),
+    settings: normalizeCircleSettings(r.settings),
     createdAt: new Date(String(r.created_at)).toISOString(),
   }));
 

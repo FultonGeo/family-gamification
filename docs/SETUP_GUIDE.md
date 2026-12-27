@@ -68,6 +68,7 @@ Open **[http://localhost:3000](http://localhost:3000)**.
 1. Click to sign in at `/login` and enter your email.
 2. Since no email provider is configured yet, you'll see a **"Open One-Tap Sign-In Link"** right on the page — click it!
 3. Create your first Family Circle and start customizing your 3D house!
+4. *(Optional)* Tap the **Settings gear icon** in the header (or visit `/settings`) to tailor quest timers, late-entry rules, XP goals, privacy options, and turn optional map modules on or off.
 
 > **Troubleshooting tip:** If `npm run db:setup` says `ECONNREFUSED`, make sure Docker Desktop is running and wait ~10 seconds after `docker compose up -d db` for PostgreSQL to finish booting. Check status with `docker compose ps`.
 
@@ -240,10 +241,10 @@ When neither is set, `/login` shows a **one-tap preview link** right on screen (
   SMTP_PASS=your-16-char-app-password
   ```
 
-### Optional Google Maps 3D Drone View & Street View Auto-Match
-The Vice 3D Map and rotatable Three.js 3D houses work **100% free with zero API keys** (using OpenFreeMap vector tiles). To also enable photorealistic 360° Drone View and Auto Street View house matching, create two separate restricted keys in Google Cloud Console:
-1. `GOOGLE_MAPS_API_KEY` (server-side only): restrict to `Street View Static API`.
-2. `GOOGLE_MAPS_WEB_API_KEY` (browser): restrict to `Maps JavaScript API`, `Map Tiles API`, `Elevation API`, and your **HTTP referrers** (`https://yourdomain.com/*`, `http://localhost:3000/*`).
+### Optional Google Maps 3D Drone View
+The Vice 3D Map and rotatable Three.js 3D houses work **100% free with zero API keys** (using OpenFreeMap vector tiles). To also enable photorealistic 360° Drone View, create a restricted browser key in Google Cloud Console:
+- `GOOGLE_MAPS_WEB_API_KEY` (browser): restrict to `Maps JavaScript API`, `Map Tiles API`, `Elevation API`, and your **HTTP referrers** (`https://yourdomain.com/*`, `http://localhost:3000/*`).
+- If you don't add a Google Maps key, hosts can hide the 3D Drone View button in **Circle Admin Settings (`/settings`)**.
 
 ### Optional Owner-Only AI Studio & 3D House Photo Scanner
 Get a key from [Google AI Studio](https://aistudio.google.com/) and set:

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { isAiOwnerEmail } from "@/lib/ai-guard";
+import { ensureCircleSettingsSchema } from "@/lib/circle-settings-server";
 import { query } from "@/lib/db";
 import { generateOpaqueToken, getOriginFromRequest, hashToken } from "@/lib/auth";
 import { sendMagicLinkEmail } from "@/lib/email";
@@ -9,6 +10,8 @@ const bodySchema = z.object({
   email: z.string().email().max(200),
   displayName: z.string().trim().max(80).optional(),
   inviteToken: z.string().max(120).optional(),
+  relationshipLabel: z.string().trim().max(80).optional(),
+  invitedByUserId: z.string().uuid().optional(),
 });
 
 /**
@@ -24,9 +27,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Please enter a valid email address." }, { status: 400 });
     }
 
+    await ensureCircleSettingsSchema();
+
     const email = parsed.data.email.trim().toLowerCase();
     const displayName = parsed.data.displayName?.trim() || null;
     const inviteToken = parsed.data.inviteToken?.trim() || null;
+    const relationshipLabel = parsed.data.relationshipLabel?.trim() || null;
+    const invitedByUserId = parsed.data.invitedByUserId || null;
 
     let allowed = isAiOwnerEmail(email);
     if (!allowed) {
@@ -59,9 +66,11 @@ export async function POST(req: NextRequest) {
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
 
     await query(
-      `INSERT INTO auth_magic_links (email, display_name, token_hash, invite_token, expires_at)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [email, displayName, tokenHash, inviteToken, expiresAt]
+      `INSERT INTO auth_magic_links (
+         email, display_name, token_hash, invite_token, relationship_label, invited_by_user_id, expires_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [email, displayName, tokenHash, inviteToken, relationshipLabel, invitedByUserId, expiresAt]
     );
 
     const origin = getOriginFromRequest(req);

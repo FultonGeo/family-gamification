@@ -1,9 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Bell, ExternalLink, Layers, Pause, Play, Palette } from "lucide-react";
+import { ArrowLeft, Layers, Pause, Play } from "lucide-react";
 import type { CircleMember } from "@/lib/types";
-import { UserAvatar } from "./UserAvatar";
 
 interface GoogleCameraOptions {
   center: { lat: number; lng: number; altitude: number };
@@ -109,21 +108,11 @@ function loadGoogleMaps3D(apiKey: string): Promise<GoogleMapsApi> {
 export function RealHouse3DViewer({
   open,
   member,
-  allPinnedMembers,
-  onSelectMember,
   onClose,
-  onRingDoorbell,
-  onCustomize,
-  isOwnHome,
 }: {
   open: boolean;
   member: CircleMember | null;
-  allPinnedMembers: CircleMember[];
-  onSelectMember: (m: CircleMember) => void;
   onClose: () => void;
-  onRingDoorbell: (m: CircleMember) => void;
-  onCustomize: () => void;
-  isOwnHome: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const map3dRef = useRef<GoogleMap3DInstance | null>(null);
@@ -354,11 +343,6 @@ export function RealHouse3DViewer({
 
   if (!open || !member) return null;
 
-  const streetViewUrl =
-    member.lat !== null && member.lng !== null
-      ? `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${member.lat},${member.lng}`
-      : null;
-
   return (
     <div
       className="fixed inset-0 z-[180] bg-[#0B1221] text-white flex flex-col"
@@ -392,17 +376,6 @@ export function RealHouse3DViewer({
             <h2 className="text-xl font-extrabold text-[#FCD34D]">3D Drone View Unavailable</h2>
             <p className="text-sm text-white/80 leading-relaxed">{errorMsg}</p>
             <div className="flex flex-col gap-2">
-              {streetViewUrl && (
-                <a
-                  href={streetViewUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="tap-target rounded-2xl bg-[#EC4899] text-white font-extrabold py-3 px-4 inline-flex items-center justify-center gap-2"
-                >
-                  <ExternalLink className="w-4 h-4" />
-                  Open Google Street View Instead
-                </a>
-              )}
               <button
                 type="button"
                 onClick={onClose}
@@ -455,71 +428,14 @@ export function RealHouse3DViewer({
             <Layers className="w-3.5 h-3.5 text-[#F472B6]" />
             <span className="hidden sm:inline">{mapMode === "HYBRID" ? "Labels" : "Clean"}</span>
           </button>
-          {streetViewUrl && (
-            <a
-              href={streetViewUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              title="Open ground-level Google Street View"
-              className="min-h-[38px] px-3 rounded-full bg-[#1A1430]/90 backdrop-blur-md border border-white/25 text-xs font-extrabold inline-flex items-center gap-1 shadow-xl"
-            >
-              <ExternalLink className="w-3.5 h-3.5 text-[#67E8F9]" />
-              <span className="hidden sm:inline">Street</span>
-            </a>
-          )}
         </div>
       </div>
 
-      {/* Bottom Floating Family Switcher & Actions */}
-      <div className="relative z-30 mt-auto safe-pb p-3 flex flex-col gap-2 pointer-events-none">
-        {allPinnedMembers.length > 1 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 pointer-events-auto">
-            {allPinnedMembers.map((m) => (
-              <button
-                key={m.userId}
-                type="button"
-                onClick={() => onSelectMember(m)}
-                className={`min-h-[36px] pl-1 pr-3 rounded-full text-xs font-extrabold flex items-center gap-1.5 shrink-0 border shadow-lg transition ${
-                  m.userId === member.userId
-                    ? "bg-[#F59E0B] text-[#1A1430] border-white"
-                    : "bg-[#1A1430]/88 text-white border-white/25 hover:border-[#FCD34D]"
-                }`}
-              >
-                <UserAvatar
-                  displayName={m.displayName}
-                  avatarUrl={m.avatarUrl}
-                  avatarConfig={m.avatarConfig}
-                  size="xs"
-                />
-                {m.displayName}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="flex items-center gap-2 pointer-events-auto">
-          <button
-            type="button"
-            onClick={() => onRingDoorbell(member)}
-            className="min-h-[42px] px-4 rounded-2xl bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xl border border-white/30"
-          >
-            <Bell className="w-4 h-4" />
-            Ring Doorbell (+10)
-          </button>
-          {isOwnHome && (
-            <button
-              type="button"
-              onClick={onCustomize}
-              className="min-h-[42px] px-4 rounded-2xl bg-white text-[#1A1430] text-xs font-extrabold flex items-center gap-1.5 shadow-xl"
-            >
-              <Palette className="w-4 h-4 text-[#C2410C]" />
-              Customize
-            </button>
-          )}
-          <span className="ml-auto hidden sm:inline-block rounded-full bg-[#1A1430]/75 px-3 py-1 text-[10px] font-bold text-white/75 border border-white/15">
-            Drag to orbit • Pinch to zoom • Two fingers to tilt
-          </span>
-        </div>
+      {/* Subtle Bottom Gesture Hint */}
+      <div className="relative z-30 mt-auto safe-pb p-3 flex justify-end pointer-events-none">
+        <span className="hidden sm:inline-block rounded-full bg-[#1A1430]/75 px-3 py-1 text-[10px] font-bold text-white/75 border border-white/15">
+          Drag to orbit • Pinch to zoom • Two fingers to tilt
+        </span>
       </div>
     </div>
   );

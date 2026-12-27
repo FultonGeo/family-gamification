@@ -8,7 +8,7 @@
 
 <p>
   <a href="https://github.com/FultonGeo/family-gamification/actions/workflows/ci.yml"><img src="https://github.com/FultonGeo/family-gamification/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-amber.svg" alt="MIT License" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Elastic%202.0-amber.svg" alt="Elastic License 2.0" /></a>
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs Welcome" /></a>
   <a href="https://github.com/FultonGeo/family-gamification/labels/good%20first%20issue"><img src="https://img.shields.io/badge/good%20first%20issues-welcome-7057ff" alt="Good First Issues" /></a>
   <a href="https://nextjs.org/"><img src="https://img.shields.io/badge/Next.js-15-black?logo=nextdotjs" alt="Next.js 15" /></a>
@@ -49,7 +49,7 @@ Built so **both grandparents and young parents** can actually enjoy using it: **
 | **Passwordless one-tap login for grandparents** | Yes | No | N/A |
 | **3D neighborhood map, theme songs, quests & daily games** | Yes | No | No |
 | **Organized, searchable stories, recipes & Time Capsules** | Yes | Hard to find | Lost in scroll |
-| **Self-host on any server or cloud (own your data)** | Yes (MIT) | No | No |
+| **Self-host on any server or cloud (own your data)** | Yes (ELv2 — Free to self-host) | No | No |
 
 ---
 
@@ -67,10 +67,10 @@ Built so **both grandparents and young parents** can actually enjoy using it: **
 | :--- | :--- |
 | **3D Family Neighborhood Map** (`/`) | Every relative gets a customizable, rotatable **Three.js 3D house** (free OpenFreeMap vector tiles — no API key needed!). Couples & roommates can share one house, complete **clickable video-game-style radar quests**, discover real nearby spots, and play a **48-landmark US Geo-Radar** scavenger hunt. |
 | **House Theme Songs (MySpace-Style)** | Remember profile songs? Search & preview 30-second clips via the free Apple iTunes Search API (no key required) and attach a theme song to your house — keeps playing smoothly even when exploring **3D Drone View**. |
-| **Quests & Story Prompts** (`/quests`) | Low-pressure cadence: 1 Main Quest & 1 Spotlight Bounty each week, plus a fresh Side Quest every 48 hours across **76 starter templates** designed to draw out real family stories and turn them into Memory Book cards. |
+| **Quests & Story Prompts** (`/quests`) | Low-pressure cadence: 1 Main Quest, 1 Spotlight Bounty & fresh Side Quests (all **7-day active default**, late entries welcome!) across **76 starter templates** — fully customizable in **Circle Admin Settings (`/settings`)**. |
 | **Daily Puzzles & Arcade** (`/games`) | Everyone shares the same **Daily Wordle**, **4×4 Connections**, **Memory Match**, and **Daily Poll**, plus **6 async turn-based games** (Connect 4, Tic-Tac-Toe, Checkers, Word Guess, Trivia Showdown, Charades) and **200+ trivia questions**. |
 | **Private Photo & Story Vault** (`/vault`) | Keep family photos and personal data strictly private: client-side EXIF/GPS stripping, Circle-verified API proxy (zero public links), download & long-press guards, optional watermarks, voice notes, recipes, quote wall, and server-locked Time Capsules. |
-| **Personalized Names & Push Alerts** (`/circles`) | Every member picks what *they* call each relative (`Dad` for you, `Grandpa Joe` for your spouse, `Papaw` for your kids). Includes 365-day persistent invite-only sessions, Senior VIP large-text / audio-hint mode, and Web Push with Snooze & Mute. |
+| **Personalized Names & Circle Admin Settings** (`/circles`, `/settings`) | Unified invite links with optional relationship & name pre-fill + Host Approval Waiting Room. Every member picks what *they* call each relative (`Dad`, `Grandpa Joe`, `Papaw`). Hosts customize quest timers, XP goals, privacy rules & map feature toggles on `/settings`. |
 
 <details>
 <summary><strong>Expand full feature breakdown</strong></summary>
@@ -78,11 +78,11 @@ Built so **both grandparents and young parents** can actually enjoy using it: **
 - **3D Family Neighborhood Map (`/`):**
   - Sticky live-preview 3D House Customizer (stories, roof style, siding/brick/stone, garage, shutters, yard items, compass rotation, exact placement).
   - Consent-based **Shared Household Homes** — send an **Invite to Share My House** request with push alert & one-tap **Accept & Share / Decline** banner.
-  - Optional **AI House Photo / Street View Matcher** (strictly opt-in; never touches Vault or family photos) and optional **360° Google Photorealistic 3D Drone View**.
+  - Optional **AI House Photo Matcher** (strictly opt-in; never touches Vault or family photos) and optional **360° Google Photorealistic 3D Drone View**.
   - **Interactive radar map quests** (`M` Main Mission, `★` Spotlight Bounty, `?` Mystery/Trivia, `📷` Photo Op, `🧭` Explore, `S` Side Quest) with dark-radar briefing cards & completion rewards.
   - **Real-Place Drops** (OpenStreetMap Overpass + curated fallback), **US Geo-Radar Scavenger Hunt** (48 US landmarks + Family Hunt), **Care Spots**, and permanent **Memorial Ofrendas**.
 - **Quests (`/quests`):**
-  - Auto-scheduled low-guilt rhythm: 1 Main Quest & 1 Spotlight weekly + 1 Side Quest every other day (48h).
+  - Auto-scheduled low-guilt rhythm: 1 Main Quest, 1 Spotlight Bounty, and up to 2 Side Quests — all default to **1 week (7 days)** active with late entries welcome (fully customizable in `/settings`).
   - 76 prompt templates covering `pass_the_story`, `then_vs_now`, `who_said_it`, `light_up_map`, `two_truths`, `geo_guess`, `mystery_sound`, and `family_trivia`.
 - **Games & Trivia (`/games`):**
   - Daily shared Wordle (keyboard + How-to-Play guide), 4×4 Connections, Memory Match & Daily Poll.
@@ -90,9 +90,10 @@ Built so **both grandparents and young parents** can actually enjoy using it: **
 - **Private Photo & Story Vault (`/vault`):**
   - Client-side EXIF/GPS stripping, private storage backend proxy, `noindex, nofollow, noimageindex`, download & long-press protections, and optional viewer watermarks.
   - Transparent **For You (Family Pulse)** ranking (switchable to chronological **Latest**), audience controls (whole Circle, sub-group, or individuals), and server-locked Time Capsules.
-- **Circles, Auth & Accessibility (`/circles`, `/help`):**
+- **Circles, Admin Settings & Accessibility (`/circles`, `/settings`, `/help`):**
+  - Single unified invite flow (`/join/[token]` with optional pre-filled relationship & name) and **Host Approval Waiting Room** (zero Circle data exposed until approved).
+  - **Circle Admin Settings (`/settings`)** so every self-hosted family can customize quest durations/cadence, late-entry rules, archive retention, XP goals, streak shields, exact-pin privacy, and toggle optional map features on or off.
   - Invite-only passwordless Magic Links, **365-day sliding sessions** with dual IndexedDB/`localStorage` restore, and email recovery if cookies are cleared.
-  - Host Approval Waiting Room (zero Circle data exposed until approved).
   - Web Push Notifications (iOS 16.4+ & Web) across 10+ events with personalized sender names, **Snooze (1h / 8h / 24h)**, **Mute All / Resume**, and **Send Test Alert**.
   - **Senior VIP Mode** (Large Text, Audio Hints, High Contrast), tooltips & plain-English guides everywhere.
 
@@ -195,7 +196,7 @@ flowchart LR
   S -.-> S3["Azure Blob Storage"]
   S -.-> S4["Google Cloud Storage"]
   A -.-> E["Optional: Resend / SMTP\nWeb Push (VAPID)"]
-  A -.-> M["Optional: Street View,\n3D Drone & Family AI Studio"]
+  A -.-> M["Optional: Google 3D Drone View\n& Family AI Studio"]
 ```
 
 ---
@@ -209,6 +210,7 @@ We're actively welcoming contributors on everything below — check **[open issu
 - [x] Private Photo & Story Vault, daily shared puzzles (Wordle, Connections, Match) & 6 async games
 - [x] 7 opt-in, privacy-first AI Studio tools for keepsake books, custom trivia & searchable memories
 - [x] Web Push Notifications (iOS 16.4+ & Web) with Snooze / Mute & consent-based shared houses
+- [x] Circle Admin Settings (`/settings`) for open-source customization of quest cadence, XP goals, privacy rules & map feature toggles
 - [x] Cloud-agnostic private storage (`local`, `s3`/R2/MinIO, `azure`, `gcs`) & Docker Compose
 - [ ] **Local / self-hosted LLM support (Ollama / OpenAI-compatible API)** for 100% offline Family AI
 - [ ] Printable PDF Heirloom Memory Books & interactive Family History Timelines
@@ -273,6 +275,6 @@ Whether this is your **very first open-source pull request** or your hundredth, 
 
 If Family Quest Hub brings a smile to your family — or inspires your next project — **please consider giving it a ⭐ Star!** It helps other families and contributors discover it.
 
-**Licensed under the [MIT License](LICENSE)** © 2026 [FultonGeo](https://github.com/FultonGeo)
+**Licensed under the [Elastic License 2.0 (ELv2)](LICENSE)** © 2026 [FultonGeo](https://github.com/FultonGeo) — Free to self-host for your family; offering it as a third-party hosted/managed service is reserved to the copyright holder.
 
 </div>

@@ -1,5 +1,7 @@
 import { query } from "./db";
 import { evaluateAndGrantBadges } from "./badges";
+import { DEFAULT_CIRCLE_SETTINGS } from "./circle-settings";
+import { loadCircleSettings } from "./circle-settings-server";
 import { computeTitlesForXp, nextTitleInfo, TITLE_THRESHOLDS, type TitleThreshold } from "./titles";
 
 export { computeTitlesForXp, nextTitleInfo, TITLE_THRESHOLDS };
@@ -41,8 +43,12 @@ export async function awardXp(
   reason: string,
   targetAuthorId?: string | null
 ): Promise<AwardXpResult> {
+  const circleSettings = circleId
+    ? await loadCircleSettings(circleId).catch(() => DEFAULT_CIRCLE_SETTINGS)
+    : DEFAULT_CIRCLE_SETTINGS;
+
   let multiplierApplied = false;
-  if (targetAuthorId && targetAuthorId !== userId) {
+  if (targetAuthorId && targetAuthorId !== userId && circleSettings.seniorVipXpMultiplier > 1) {
     const targetRes = await query<{ is_senior_vip: boolean }>(
       "SELECT is_senior_vip FROM users WHERE id = $1",
       [targetAuthorId]
@@ -65,11 +71,13 @@ export async function awardXp(
   let nextStreak = currentStreak;
   if (lastDaily !== today) {
     const gap = daysBetweenUtc(lastDaily, today);
-    nextStreak = gap <= 2 ? Math.max(1, currentStreak + 1) : 1;
-    dailyBonusAwarded = 25;
+    nextStreak = gap <= circleSettings.dailyStreakGraceDays ? Math.max(1, currentStreak + 1) : 1;
+    dailyBonusAwarded = circleSettings.dailySparkBonusXp;
   }
 
-  const actionXp = multiplierApplied ? Math.round(baseXp * 1.5) : baseXp;
+  const actionXp = multiplierApplied
+    ? Math.round(baseXp * circleSettings.seniorVipXpMultiplier)
+    : baseXp;
   const awarded = actionXp + dailyBonusAwarded;
 
   const userRes = await query<{ xp: number; unlocked_titles: string[] }>(
@@ -105,8 +113,8 @@ export async function awardXp(
       awarded,
       [
         reason,
-        multiplierApplied ? "(1.5x Senior Spotlight bonus)" : "",
-        dailyBonusAwarded ? "(+25 Daily Spark)" : "",
+        multiplierApplied ? `(${circleSettings.seniorVipXpMultiplier}x Senior Spotlight bonus)` : "",
+        dailyBonusAwarded ? `(+${dailyBonusAwarded} Daily Spark)` : "",
       ]
         .filter(Boolean)
         .join(" "),
@@ -161,6 +169,9 @@ export async function touchCircleStreak(circleId: string): Promise<{
   const currWeek = getIsoWeekKey(now);
   const currMonth = getMonthKey(now);
 
+  const circleSettings = await loadCircleSettings(circleId).catch(() => DEFAULT_CIRCLE_SETTINGS);
+  const monthlyShieldCap = circleSettings.monthlyStreakShields;
+
   const res = await query<{
     streak_weeks: number;
     streak_shields: number;
@@ -171,12 +182,12 @@ export async function touchCircleStreak(circleId: string): Promise<{
     [circleId]
   );
   const circle = res.rows[0];
-  if (!circle) return { streakWeeks: 1, streakShields: 2, shieldUsed: false };
+  if (!circle) return { streakWeeks: 1, streakShields: monthlyShieldCap, shieldUsed: false };
 
   let shields = circle.streak_shields;
   let grantMonth = circle.last_shield_grant_month;
   if (grantMonth !== currMonth) {
-    shields = Math.max(shields, 2);
+    shields = monthlyShieldCap === 0 ? 0 : Math.max(shields, monthlyShieldCap);
     grantMonth = currMonth;
   }
 

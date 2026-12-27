@@ -497,3 +497,8 @@ CREATE TABLE IF NOT EXISTS household_invites (
 );
 CREATE INDEX IF NOT EXISTS idx_household_invites_to ON household_invites (to_user_id, status);
 CREATE INDEX IF NOT EXISTS idx_household_invites_from ON household_invites (from_user_id, status);
+
+-- Open-source Circle Admin Settings & Personalized Invite Pre-fill
+ALTER TABLE circles ADD COLUMN IF NOT EXISTS settings jsonb NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE auth_magic_links ADD COLUMN IF NOT EXISTS relationship_label text;
+ALTER TABLE auth_magic_links ADD COLUMN IF NOT EXISTS invited_by_user_id uuid REFERENCES users(id) ON DELETE SET NULL;

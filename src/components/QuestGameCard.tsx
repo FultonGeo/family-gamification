@@ -50,6 +50,7 @@ interface QuestDetailResponse {
     hasMyVote: boolean;
     canRevealSecrets: boolean;
   };
+  allowLateSubmissions?: boolean;
 }
 
 export function QuestGameModal({
@@ -171,6 +172,9 @@ export function QuestGameModal({
   const q = detail?.quest;
   const meta = (q?.metadata || {}) as Record<string, unknown>;
   const gameType = q?.gameType;
+  const allowLate = detail?.allowLateSubmissions !== false;
+  const isClosed = Boolean(q && q.status !== "active");
+  const isReadOnly = isClosed && !allowLate;
 
   return (
     <div className="fixed inset-0 z-[110] bg-black/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
@@ -208,6 +212,20 @@ export function QuestGameModal({
             <p className="text-base text-[#292524] bg-[#F5EFE6] border border-[#E4D8C8] rounded-2xl p-4">
               {q.promptText}
             </p>
+
+            {isClosed && (
+              <div
+                className={`rounded-2xl px-3.5 py-2.5 text-xs font-bold border ${
+                  isReadOnly
+                    ? "bg-stone-100 border-stone-300 text-stone-700"
+                    : "bg-[#FFFBEB] border-[#FCD34D] text-[#78350F]"
+                }`}
+              >
+                {isReadOnly
+                  ? "This quest has ended and is now view-only."
+                  : "This quest's timer has ended, and late entries are still welcome!"}
+              </div>
+            )}
 
             {/* ---------- TWO TRUTHS & A TALL TALE ---------- */}
             {gameType === "two_truths" && (
@@ -249,7 +267,7 @@ export function QuestGameModal({
                       })}
                     </div>
 
-                    {!detail.myState.hasMyVote && !detail.myState.canRevealSecrets && (
+                    {!isReadOnly && !detail.myState.hasMyVote && !detail.myState.canRevealSecrets && (
                       <button
                         type="button"
                         disabled={selectedVote === null || submitting}
@@ -284,6 +302,8 @@ export function QuestGameModal({
                       </div>
                     )}
                   </>
+                ) : isReadOnly ? (
+                  <p className="text-sm text-[#57534E]">No bluff was posted before this quest closed.</p>
                 ) : (
                   <div className="space-y-3">
                     <p className="text-sm font-bold text-[#57534E]">
@@ -318,6 +338,7 @@ export function QuestGameModal({
                         />
                       </div>
                     ))}
+                    {!isReadOnly && (
                     <button
                       type="button"
                       disabled={submitting || statements.some((s) => !s.trim())}
@@ -326,6 +347,7 @@ export function QuestGameModal({
                     >
                       Post Two Truths & A Tall Tale
                     </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -334,7 +356,7 @@ export function QuestGameModal({
             {/* ---------- WHO SAID IT? ---------- */}
             {gameType === "who_said_it" && (
               <div className="space-y-4">
-                {!detail.myState.hasMyEntry && (
+                {!isReadOnly && !detail.myState.hasMyEntry && (
                   <div className="space-y-3 rounded-2xl bg-white border border-[#E4D8C8] p-4">
                     <p className="font-bold text-base">
                       Step 1: Add your blind answer to unlock everyone else&apos;s!
@@ -400,7 +422,7 @@ export function QuestGameModal({
                         )}
                       </div>
                     ))}
-                    {!detail.myState.hasMyVote ? (
+                    {!isReadOnly && !detail.myState.hasMyVote ? (
                       <button
                         type="button"
                         disabled={submitting}
@@ -427,6 +449,9 @@ export function QuestGameModal({
             {gameType === "geo_guess" && (
               <div className="space-y-4">
                 {meta.secretLat === undefined && !meta.clueText && !detail.myState.hasMyEntry ? (
+                  isReadOnly ? (
+                    <p className="text-sm text-[#57534E]">No mystery spot was set before this quest closed.</p>
+                  ) : (
                   <div className="space-y-3">
                     <p className="text-sm font-bold text-[#57534E]">
                       Pick the secret location on the map and write a clue for your family to guess!
@@ -473,6 +498,7 @@ export function QuestGameModal({
                       Set Mystery Spot for Family
                     </button>
                   </div>
+                  )
                 ) : (
                   <>
                     {Boolean(meta.clueText) && (
@@ -506,7 +532,7 @@ export function QuestGameModal({
                       )}
                     </div>
 
-                    {!detail.myState.canRevealSecrets ? (
+                    {!isReadOnly && !detail.myState.canRevealSecrets ? (
                       <button
                         type="button"
                         disabled={!pickedCoords || submitting}
@@ -655,19 +681,29 @@ export function QuestGameModal({
                       >
                         Done
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const mine = detail.submissions.find((s) => s.userId === user?.id);
-                          setText(String(mine?.payload?.text || ""));
-                          setEditingEntry(true);
-                        }}
-                        className="tap-target rounded-xl bg-white border border-emerald-400 text-emerald-900 font-bold py-2.5 px-4 text-sm"
-                      >
-                        Edit my entry
-                      </button>
+                      {!isReadOnly && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const mine = detail.submissions.find((s) => s.userId === user?.id);
+                            setText(String(mine?.payload?.text || ""));
+                            setEditingEntry(true);
+                          }}
+                          className="tap-target rounded-xl bg-white border border-emerald-400 text-emerald-900 font-bold py-2.5 px-4 text-sm"
+                        >
+                          Edit my entry
+                        </button>
+                      )}
                     </div>
                   </div>
+                ) : isReadOnly ? (
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="tap-target w-full rounded-xl bg-[#231F1D] text-white font-extrabold py-2.5"
+                  >
+                    Close
+                  </button>
                 ) : (
                   <div className="space-y-3 pt-2 border-t border-[#E4D8C8]">
                     <div className="flex items-center justify-between gap-2">
